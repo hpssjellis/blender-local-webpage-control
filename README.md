@@ -22,3 +22,4 @@ For now this is just testing controlling blender from a webpage using a python w
 4.  to run do ```python server.py```   The webpage should auto load.
 
 
+Note: In Blender edit preferences the addon will be called "Local Blender Web Bridge"
