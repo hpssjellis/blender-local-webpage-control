@@ -7,7 +7,7 @@ then run this command assuming python is installed.
 
 
 
-##Once do this
+## Once do this
 
 ```
 
@@ -15,6 +15,7 @@ pip install aiohttp
 
 ```
 
+## To run do this
 
 ```
 python server.py
