@@ -1,0 +1,2292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blender Web Control v011</title>
+<style>
+.myCard { background:white; padding:14px; border:1px solid #ccc; border-radius:8px; margin-bottom:16px; }
+.myNote { font-size:13px; color:#666; }
+</style>
+</head>
+<body style="font-family:Arial,sans-serif;max-width:1100px;margin:20px auto;padding:0 14px;background:#f7f7f7;color:#222">
+
+<h1>Blender Web Control v011</h1>
+<p>Control Blender locally from this webpage and build 3D geometry from points, vertices, edges, faces and math. The page talks to the Python server, which forwards commands to the Blender addon.</p>
+
+<div style="padding:12px;background:#e8f3ff;border:1px solid #aaccee;border-radius:8px">
+  <b>Connection:</b> <span id="myStatus">Connecting...</span>
+  <div style="margin-top:8px">
+    <input type="button" value="Reconnect" onclick="myConnect()">
+    <input type="button" value="Check Blender" onclick="myCheckBlender()">
+  </div>
+</div>
+
+<div style="margin-top:12px;padding:12px;background:#eef8ee;border:1px solid #b5d9b5;border-radius:8px">
+  <b>Current object:</b> <span id="myStatObject">none yet</span>
+  &nbsp; Vertices <b id="myStatVertices">-</b>
+  &nbsp; Edges <b id="myStatEdges">-</b>
+  &nbsp; Faces <b id="myStatFaces">-</b><span id="myStatExtra"></span>
+  <input type="button" value="Refresh" onclick="myShowStatsNow()">
+</div>
+
+<div style="display:flex;flex-wrap:wrap;gap:18px;margin-top:18px">
+  <main style="flex:2;min-width:310px">
+
+    <section style="background:white;padding:14px;border:1px solid #ccc;border-radius:8px;margin-bottom:16px">
+      <h2>1. Select an object</h2>
+      <label>Object name:
+        <input id="myObject" value="Cube" list="myObjectNames" style="width:180px;padding:5px">
+      </label>
+      <datalist id="myObjectNames"></datalist>
+      <input type="button" value="Select in Blender" onclick="mySelectObject()">
+      <p style="font-size:13px;color:#666">Click a name below, or type any exact object name (even one you made by hand in Blender).</p>
+      <div id="myObjectList" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">No objects loaded yet.</div>
+      <input type="button" value="Refresh object list" onclick="myListObjects()">
+    </section>
+
+    <section style="background:white;padding:14px;border:1px solid #ccc;border-radius:8px;margin-bottom:16px">
+      <h2>2. Transform object</h2>
+      <h3>Location</h3>
+      <label>X <input id="myLocX" type="number" value="2" step="0.1" style="width:75px"></label>
+      <label>Y <input id="myLocY" type="number" value="1" step="0.1" style="width:75px"></label>
+      <label>Z <input id="myLocZ" type="number" value="0" step="0.1" style="width:75px"></label>
+      <p><input type="button" value="Set Location" onclick="mySetLocation()"></p>
+
+      <hr>
+      <h3>Rotation (degrees)</h3>
+      <label>X <input id="myRotX" type="number" value="0" step="5" style="width:75px"></label>
+      <label>Y <input id="myRotY" type="number" value="0" step="5" style="width:75px"></label>
+      <label>Z <input id="myRotZ" type="number" value="45" step="5" style="width:75px"></label>
+      <p><input type="button" value="Set Rotation" onclick="mySetRotation()"></p>
+
+      <hr>
+      <h3>Scale</h3>
+      <label>X <input id="myScaleX" type="number" value="1" step="0.1" style="width:75px"></label>
+      <label>Y <input id="myScaleY" type="number" value="1" step="0.1" style="width:75px"></label>
+      <label>Z <input id="myScaleZ" type="number" value="1" step="0.1" style="width:75px"></label>
+      <p><input type="button" value="Set Scale" onclick="mySetScale()"></p>
+
+      <hr>
+      <h3>Color</h3>
+      <input id="myColor" type="color" value="#ff8800">
+      <input type="button" value="Set Color" onclick="mySetColor()">
+
+      <hr>
+      <p>
+        <input type="button" value="Reset Transform" onclick="myResetObject()">
+        <input type="button" value="Move to Origin" onclick="myMoveOrigin()">
+      </p>
+    </section>
+
+    <section style="background:white;padding:14px;border:1px solid #ccc;border-radius:8px;margin-bottom:16px">
+      <h2>3. Create mesh primitives</h2>
+      <label>Primitive:
+        <select id="myPrimitive">
+          <option value="cube">Cube</option>
+          <option value="uv_sphere">UV Sphere</option>
+          <option value="ico_sphere">Icosphere</option>
+          <option value="cylinder">Cylinder</option>
+          <option value="cone">Cone</option>
+          <option value="torus">Torus</option>
+          <option value="plane">Plane</option>
+          <option value="monkey">Suzanne (Monkey)</option>
+        </select>
+      </label>
+      <p><input type="button" value="Create Primitive (asks for a name)" onclick="myCreatePrimitive()"></p>
+      <p style="font-size:13px;color:#777">The new object is selected above automatically, so you can move it right away.</p>
+    </section>
+
+    <section style="background:white;padding:14px;border:1px solid #ccc;border-radius:8px;margin-bottom:16px">
+      <h2>4. Object operations</h2>
+      <label>New object name:
+        <input id="myNewName" value="MyObject" style="width:150px;padding:5px">
+      </label>
+      <p>Location of the copy (used by Duplicate):<br>
+        <label>X <input id="myDupX" type="number" value="3" step="0.1" style="width:75px"></label>
+        <label>Y <input id="myDupY" type="number" value="0" step="0.1" style="width:75px"></label>
+        <label>Z <input id="myDupZ" type="number" value="0" step="0.1" style="width:75px"></label>
+      </p>
+      <p>
+        <input type="button" value="Rename Object" onclick="myRenameObject()">
+        <input type="button" value="Duplicate Object" onclick="myDuplicateObject()">
+      </p>
+      <p>
+        <input type="button" value="Delete Object" onclick="myDeleteObject()" style="color:#b00020">
+      </p>
+      <p style="font-size:13px;color:#777">Duplicate uses the new name and the copy location above. Blender adds .001 if a name is already taken.</p>
+    </section>
+
+    <section style="background:white;padding:14px;border:1px solid #ccc;border-radius:8px;margin-bottom:16px">
+      <h2>5. Animation</h2>
+      <label>Frame <input id="myFrame" type="number" value="1" step="1" style="width:75px"></label>
+      <p>
+        <input type="button" value="Insert Keyframe (uses Location, Rotation, Scale boxes)" onclick="myInsertKeyframe()">
+      </p>
+      <hr>
+      <label>Start <input id="myFrameStart" type="number" value="1" style="width:70px"></label>
+      <label>End <input id="myFrameEnd" type="number" value="60" style="width:70px"></label>
+      <label>FPS <input id="myFps" type="number" value="24" style="width:60px"></label>
+      <p>
+        <input type="button" value="Set Timeline" onclick="mySetTimeline()">
+        <input type="button" value="Go To Frame" onclick="myGoToFrame()">
+      </p>
+    </section>
+
+    <section style="background:#e4e4e4;padding:14px;border:1px solid #bbb;border-radius:8px;margin-bottom:16px">
+      <h2>6. Scene and rendering</h2>
+      <p>
+        <input type="button" value="Get Object Details" onclick="myGetObjectInfo()">
+        <input type="button" value="Save Blender File" onclick="mySaveFile()">
+      </p>
+      <p>
+        <label>Render preset:
+          <select id="myRenderPreset" style="padding:4px">
+            <option value="temp">Temp Folder</option>
+            <option value="project">Project Folder (//renders/)</option>
+            <option value="keep">Keep Blender Path</option>
+          </select>
+        </label>
+      </p>
+      <p>
+        <label>Movie format:
+          <select id="myMovieFormat" style="padding:4px">
+            <option value="mp4">MP4 video file</option>
+            <option value="png_sequence">PNG image sequence</option>
+          </select>
+        </label>
+      </p>
+      <p>
+        <input type="button" value="Render Image" onclick="myRenderImage()">
+        <input type="button" value="Render Movie" onclick="myRenderMovie()">
+      </p>
+      <p style="font-size:13px;color:#777">A Blender render window opens. This page waits until it finishes, then lists the saved file paths. Press Esc in the render window to cancel. Movie uses the Start/End frames from the Animation section.</p>
+    </section>
+
+    <section class="myCard">
+      <h2>7. Point cloud</h2>
+      <p class="myNote">Make a list of XYZ points here (one point per line: x y z), edit it if you like, then send it to Blender as a point cloud object.</p>
+      <label>Number of points <input id="myPointCount" type="number" value="500" min="1" max="20000" style="width:80px"></label>
+      <label>Size <input id="myPointSize" type="number" value="2" step="0.1" style="width:70px"></label>
+      <span class="myNote">Size = cube edge, sphere radius or torus main radius</span>
+      <p>
+        <input type="button" value="Random points" onclick="myGenRandom()">
+        <input type="button" value="Sphere points" onclick="myGenSphere()">
+        <input type="button" value="Torus points" onclick="myGenTorusPoints()">
+      </p>
+      <p>
+        <label>Function z = <input id="myFunctionText" value="sin(x)*cos(y)" style="width:190px"></label>
+        <label>x and y from -<input id="myFunctionRange" type="number" value="3" step="0.5" style="width:60px"> to +</label>
+        <input type="button" value="Points from function" onclick="myGenFunction()">
+      </p>
+      <textarea id="myPointText" rows="8" oninput="myUpdatePointCount()" style="width:98%;font-family:monospace" placeholder="0 0 0&#10;1 0 0&#10;1 1 0"></textarea>
+      <p>Points in the box: <b id="myPointTotal">0</b></p>
+      <p>
+        <label>Object name <input id="myCloudName" value="MyPoints" style="width:130px"></label>
+        <input type="button" value="Create Blender object from points" onclick="myCreateCloud()">
+      </p>
+      <p>
+        <input type="button" value="Clear points" onclick="myClearPoints()">
+        <input type="button" value="Load selected object's vertices into box" onclick="myLoadVertices()">
+      </p>
+    </section>
+
+    <section class="myCard">
+      <h2>8. Vertices</h2>
+      <p class="myNote">These work on the object chosen in section 1. Vertex numbers start at 0. Coordinates are in the object's own space.</p>
+      <h3>Add vertices</h3>
+      <textarea id="myVertexText" rows="3" style="width:98%;font-family:monospace">0 0 0
+1 0 0</textarea>
+      <p>
+        <label>Method
+          <select id="myAddMethod" style="padding:4px">
+            <option value="mesh">mesh.vertices.add (Object Mode)</option>
+            <option value="bmesh">bmesh.ops.create_vert (also works in Edit Mode)</option>
+          </select>
+        </label>
+        <input type="button" value="Add vertices" onclick="myAddVertices()">
+      </p>
+      <hr>
+      <h3>Set one vertex</h3>
+      <label>Index <input id="myVertIndex" type="number" value="0" min="0" step="1" style="width:70px"></label>
+      <label>X <input id="myVertX" type="number" value="0" step="0.1" style="width:70px"></label>
+      <label>Y <input id="myVertY" type="number" value="0" step="0.1" style="width:70px"></label>
+      <label>Z <input id="myVertZ" type="number" value="1" step="0.1" style="width:70px"></label>
+      <input type="button" value="Set vertex" onclick="mySetVertex()">
+      <hr>
+      <h3>Move, scale or rotate vertices</h3>
+      <p>
+        <label>Which vertices
+          <input id="myWhich" value="all" style="width:160px;padding:4px" placeholder="all, selected, or 0,1,2">
+        </label>
+        <span class="myNote">all, selected, or a list like 0,1,2</span>
+      </p>
+      <p>
+        Offset
+        <input id="myMoveX" type="number" value="0" step="0.1" style="width:65px">
+        <input id="myMoveY" type="number" value="0" step="0.1" style="width:65px">
+        <input id="myMoveZ" type="number" value="1" step="0.1" style="width:65px">
+        <input type="button" value="Move vertices" onclick="myMoveVertices()">
+      </p>
+      <p>
+        Scale
+        <input id="myVScaleX" type="number" value="2" step="0.1" style="width:65px">
+        <input id="myVScaleY" type="number" value="2" step="0.1" style="width:65px">
+        <input id="myVScaleZ" type="number" value="2" step="0.1" style="width:65px">
+        <input type="button" value="Scale vertices" onclick="myScaleVertices()">
+      </p>
+      <p>
+        Rotate (degrees)
+        <input id="myVRotX" type="number" value="0" step="5" style="width:65px">
+        <input id="myVRotY" type="number" value="0" step="5" style="width:65px">
+        <input id="myVRotZ" type="number" value="45" step="5" style="width:65px">
+        <input type="button" value="Rotate vertices" onclick="myRotateVertices()">
+      </p>
+      <p class="myNote">Scale and rotate pivot around the middle of the chosen vertices.</p>
+      <hr>
+      <h3>Select vertices</h3>
+      <label>Mode
+        <select id="mySelectMode" style="padding:4px">
+          <option value="set">replace selection</option>
+          <option value="add">add to selection</option>
+          <option value="remove">remove from selection</option>
+        </select>
+      </label>
+      <input type="button" value="Select the vertices above" onclick="mySelectVertices()">
+      <p><input type="button" value="Show vertex, edge and face count" onclick="myShowStatsNow()"></p>
+    </section>
+
+    <section class="myCard">
+      <h2>9. Edges</h2>
+      <h3>Connect vertex pairs</h3>
+      <p class="myNote">One pair per line: first vertex number, then second.</p>
+      <textarea id="myPairText" rows="4" style="width:98%;font-family:monospace">0 1
+1 2
+2 3
+3 0</textarea>
+      <p>
+        <input type="button" value="Connect these pairs" onclick="myConnectPairs()">
+        <input type="button" value="Connect the two selected vertices" onclick="myConnectSelected()">
+      </p>
+      <hr>
+      <h3>Edges between neighboring points</h3>
+      <label>Neighbors per vertex <input id="myNeighbors" type="number" value="3" min="1" max="20" step="1" style="width:60px"></label>
+      <label>Max distance <input id="myMaxDistance" type="number" value="" min="0" step="0.1" placeholder="none" style="width:80px"></label>
+      <input type="button" value="Generate neighbor edges" onclick="myGenerateNeighborEdges()">
+    </section>
+
+    <section class="myCard">
+      <h2>10. Faces</h2>
+      <p class="myNote">Faces are made from vertex numbers, never from XYZ coordinates. Go around the face in order, counter-clockwise when looking at the front.</p>
+      <h3>One face</h3>
+      <label>Vertex numbers <input id="myFaceIndexes" value="0 1 2 3" style="width:160px;padding:4px"></label>
+      <p>
+        <input type="button" value="Create face from these numbers" onclick="myCreateFace()">
+        <input type="button" value="Triangle 0 1 2" onclick="myQuickFace(3)">
+        <input type="button" value="Quad 0 1 2 3" onclick="myQuickFace(4)">
+        <input type="button" value="Face from selected vertices" onclick="myFaceFromSelected()">
+      </p>
+      <hr>
+      <h3>Many faces</h3>
+      <p class="myNote">One face per line.</p>
+      <textarea id="myFaceList" rows="3" style="width:98%;font-family:monospace">0 1 2
+0 2 3</textarea>
+      <p><input type="button" value="Create these faces" onclick="myCreateFaces()"></p>
+      <hr>
+      <h3>Faces across a grid of points</h3>
+      <p class="myNote">For vertices laid out row by row, like the points of a Grid. Columns times rows must not be more than the vertex count.</p>
+      <label>Columns <input id="myGridCols" type="number" value="5" min="2" step="1" style="width:65px"></label>
+      <label>Rows <input id="myGridRows" type="number" value="4" min="2" step="1" style="width:65px"></label>
+      <label>Face type
+        <select id="myGridSplit" style="padding:4px">
+          <option value="quads">quads</option>
+          <option value="triangles">triangles</option>
+        </select>
+      </label>
+      <input type="button" value="Generate grid faces" onclick="myGenerateGridFaces()">
+    </section>
+
+    <section class="myCard">
+      <h2>11. Math shapes (editable meshes)</h2>
+      <p class="myNote">Python in Blender calculates the points and joins them into faces.</p>
+      <label>Shape
+        <select id="myShapeKind" onchange="myShowShapeBlock()" style="padding:4px">
+          <option value="torus">Torus / donut</option>
+          <option value="sphere">Sphere</option>
+          <option value="cylinder">Cylinder</option>
+          <option value="grid">Grid</option>
+        </select>
+      </label>
+      <label>Object name <input id="myShapeName" value="MyShape" style="width:130px"></label>
+
+      <div id="myShapeTorus" style="margin-top:8px">
+        <label>Main radius <input id="myTorusMain" type="number" value="1.5" step="0.1" min="0.1" style="width:65px"></label>
+        <label>Tube radius <input id="myTorusTube" type="number" value="0.5" step="0.1" min="0.1" style="width:65px"></label><br>
+        <label>Horizontal segments <input id="myTorusMajor" type="number" value="32" min="3" max="512" style="width:65px"></label>
+        <label>Tube segments <input id="myTorusMinor" type="number" value="16" min="3" max="512" style="width:65px"></label><br>
+        <label>Irregularity (0 to 0.9) <input id="myTorusBumps" type="number" value="0" step="0.05" min="0" max="0.9" style="width:65px"></label>
+      </div>
+
+      <div id="myShapeSphere" style="margin-top:8px;display:none">
+        <label>Radius <input id="mySphereRadius" type="number" value="1" step="0.1" min="0.1" style="width:65px"></label>
+        <label>Horizontal segments <input id="mySphereSegments" type="number" value="32" min="3" max="512" style="width:65px"></label>
+        <label>Vertical segments <input id="mySphereRings" type="number" value="16" min="2" max="512" style="width:65px"></label>
+      </div>
+
+      <div id="myShapeCylinder" style="margin-top:8px;display:none">
+        <label>Radius <input id="myCylRadius" type="number" value="1" step="0.1" min="0.1" style="width:65px"></label>
+        <label>Height <input id="myCylHeight" type="number" value="2" step="0.1" min="0.1" style="width:65px"></label>
+        <label>Segments <input id="myCylSegments" type="number" value="32" min="3" max="1024" style="width:65px"></label>
+        <label><input id="myCylCaps" type="checkbox" checked> End caps</label>
+      </div>
+
+      <div id="myShapeGrid" style="margin-top:8px;display:none">
+        <label>Width <input id="myGridWidth" type="number" value="4" step="0.5" min="0.1" style="width:65px"></label>
+        <label>Height <input id="myGridHeight" type="number" value="4" step="0.5" min="0.1" style="width:65px"></label><br>
+        <label>X subdivisions <input id="myGridNx" type="number" value="20" min="1" max="500" style="width:65px"></label>
+        <label>Y subdivisions <input id="myGridNy" type="number" value="20" min="1" max="500" style="width:65px"></label><br>
+        <label>Z function (optional) z = <input id="myGridZ" value="0.5*sin(x)*cos(y)" style="width:200px"></label>
+      </div>
+
+      <p>
+        <input type="button" value="Create shape in Blender" onclick="myCreateShape()">
+      </p>
+      <hr>
+      <p class="myNote">Same donut, built the long way: this page calculates the vertices and the quad faces, then sends them together as one mesh. It uses the torus numbers above.</p>
+      <input type="button" value="Create donut from points + quad faces" onclick="myCreateDonutFromPoints()">
+    </section>
+
+    <section class="myCard">
+      <h2>12. Mesh operations (BMesh)</h2>
+      <p class="myNote">These work on the object chosen in section 1. If the object is in Edit Mode they edit it live.</p>
+      <label>Operation
+        <select id="myMeshOp" style="padding:4px">
+          <option value="triangulate">Triangulate mesh</option>
+          <option value="normals">Recalculate normals</option>
+          <option value="merge">Merge nearby vertices</option>
+          <option value="duplicates">Remove duplicate vertices</option>
+          <option value="face_selected">Create face from selected vertices</option>
+          <option value="clear">Clear all geometry</option>
+          <option value="edit_mode">Enter Edit Mode</option>
+          <option value="object_mode">Back to Object Mode</option>
+        </select>
+      </label>
+      <input type="button" value="Run operation" onclick="myRunMeshOp()">
+      <p>
+        <label>Triangulate quads by
+          <select id="myQuadMethod" style="padding:4px">
+            <option value="BEAUTY">beauty</option>
+            <option value="FIXED">fixed</option>
+            <option value="FIXED_ALTERNATE">fixed alternate</option>
+            <option value="SHORTEST_DIAGONAL">shortest diagonal</option>
+            <option value="LONGEST_DIAGONAL">longest diagonal</option>
+          </select>
+        </label>
+        <label><input id="myNormalsInside" type="checkbox"> Normals point inside</label>
+        <label>Merge distance <input id="myMergeDistance" type="number" value="0.0001" step="0.0001" min="0" style="width:90px"></label>
+      </p>
+    </section>
+
+    <section class="myCard">
+      <h2>13. Surface reconstruction</h2>
+      <p class="myNote">Turns the points of the chosen object into a new surface object. The original points are kept. Plain 2D Delaunay and Heightfield flatten the points, so they only suit sheet-like sets such as terrain or waves. They do not rebuild a closed 3D shape. Convex hull wraps the outside of any 3D points but fills dents. Voxel remesh needs a mesh that already has faces. The two open3d methods need the open3d library installed in Blender's Python, and the reply says so if it is missing.</p>
+      <label>Method
+        <select id="myReconMethod" style="padding:4px">
+          <option value="delaunay_2d">2D Delaunay triangulation</option>
+          <option value="grid_heightfield">Grid heightfield</option>
+          <option value="convex_hull">Convex hull (3D)</option>
+          <option value="voxel_remesh">Voxel remesh (needs faces)</option>
+          <option value="open3d_poisson">Poisson (needs open3d)</option>
+          <option value="open3d_ball_pivoting">Ball pivoting (needs open3d)</option>
+        </select>
+      </label>
+      <label>Flatten along
+        <select id="myReconAxis" style="padding:4px">
+          <option value="z">Z axis</option>
+          <option value="y">Y axis</option>
+          <option value="x">X axis</option>
+        </select>
+      </label>
+      <p>
+        <label>Grid columns <input id="myReconCols" type="number" value="20" min="2" max="500" style="width:65px"></label>
+        <label>Grid rows <input id="myReconRows" type="number" value="20" min="2" max="500" style="width:65px"></label>
+        <label>Voxel size <input id="myReconVoxel" type="number" value="0.1" step="0.05" min="0.001" style="width:70px"></label>
+        <label>Poisson depth <input id="myReconDepth" type="number" value="8" min="4" max="11" style="width:55px"></label>
+      </p>
+      <p>
+        <label>New object name <input id="myReconName" value="MySurface" style="width:130px"></label>
+        <input type="button" value="Reconstruct surface" onclick="myReconstruct()">
+      </p>
+    </section>
+
+    <section class="myCard">
+      <h2>14. Object management</h2>
+      <p class="myNote">Rename, duplicate and delete are in section 4. Move, rotate and scale are in section 2.</p>
+      <p>
+        <label>New empty mesh object <input id="myEmptyName" value="MyEmpty" style="width:130px"></label>
+        <input type="button" value="Create empty object" onclick="myCreateEmpty()">
+      </p>
+      <p>
+        <input type="button" value="Hide object" onclick="myHideObject(false)">
+        <input type="button" value="Show object" onclick="myHideObject(true)">
+      </p>
+      <p>
+        Apply transform:
+        <label><input id="myApplyLoc" type="checkbox" checked> location</label>
+        <label><input id="myApplyRot" type="checkbox" checked> rotation</label>
+        <label><input id="myApplyScale" type="checkbox" checked> scale</label>
+        <input type="button" value="Apply transform" onclick="myApplyTransform()">
+      </p>
+      <p>
+        <label>Export file name <input id="myExportName" value="" placeholder="object name" style="width:140px"></label>
+        <label>Folder
+          <select id="myExportPreset" style="padding:4px">
+            <option value="temp">Temp folder</option>
+            <option value="project">Project folder (//exports/)</option>
+          </select>
+        </label>
+        <input type="button" value="Export OBJ" onclick="myExportMesh()">
+      </p>
+    </section>
+
+    <section style="background:#e4e4e4;padding:14px;border:1px solid #bbb;border-radius:8px;margin-bottom:16px">
+      <h2>15. Custom JSON command</h2>
+      <p>Pick an example to fill the box, edit it if you like, then press Send. Rotation values in JSON are radians (0.7854 = 45 degrees).</p>
+      <p><label>Examples:
+        <select id="myExample" onchange="myLoadExample()" style="padding:4px;max-width:100%"></select>
+      </label></p>
+      <p id="myExampleNote" style="font-size:13px;color:#444;min-height:18px"></p>
+      <textarea id="myJson" rows="16" style="width:98%;font-family:monospace">{
+  "action": "status"
+}</textarea>
+      <p><input type="button" value="Send JSON Command" onclick="mySendCustom()"></p>
+      <p style="font-size:13px;color:#777">A single {object} is one command. A [list] runs as a recipe, one command at a time, and stops if a step fails. The examples use the objects Cube, Ring and Ball, so try the create examples first.</p>
+    </section>
+
+  </main>
+
+  <aside style="flex:1;min-width:260px">
+    <section style="background:white;padding:14px;border:1px solid #ccc;border-radius:8px;margin-bottom:16px">
+      <h2>Command catalog</h2>
+      <ul style="font-size:14px">
+        <li><code>status</code> — bridge, version, timeline</li>
+        <li><code>move</code> — set location</li>
+        <li><code>set_rotation</code> — Euler rotation (radians)</li>
+        <li><code>set_scale</code> — set scale</li>
+        <li><code>reset</code> — reset transform</li>
+        <li><code>create_primitive</code> — primitive, name, optional location/rotation/scale</li>
+        <li><code>rename</code> — object, new_name</li>
+        <li><code>duplicate</code> — object, optional new_name/location</li>
+        <li><code>delete</code> — remove an object</li>
+        <li><code>select</code> — select and activate</li>
+        <li><code>set_color</code> — color [r,g,b] or [r,g,b,a], 0 to 1</li>
+        <li><code>keyframe</code> — object, frame, optional location/rotation/scale</li>
+        <li><code>set_timeline</code> — frame_start, frame_end, fps, frame</li>
+        <li><code>list_objects</code> — names, types, locations</li>
+        <li><code>object_info</code> — inspect one object</li>
+        <li><code>save_file</code> — save the .blend</li>
+        <li><code>render_image</code> — preset, optional frame</li>
+        <li><code>render_movie</code> — preset, optional frame_start/frame_end, movie_format (mp4 or png_sequence)</li>
+      </ul>
+      <p style="font-size:13px;color:#555">Also accepted: <code>move_object</code>, <code>rotate_object</code>, <code>scale_object</code>, <code>select_object</code>, <code>rename_object</code>, <code>duplicate_object</code>, <code>delete_object</code>.</p>
+      <h3>Geometry commands</h3>
+      <p style="font-size:13px;color:#555">Full details are in the Command reference below the page.</p>
+      <ul style="font-size:14px">
+        <li><code>create_point_cloud</code>, <code>create_mesh</code>, <code>create_object</code></li>
+        <li><code>create_torus</code>, <code>create_sphere</code>, <code>create_cylinder</code>, <code>create_grid</code></li>
+        <li><code>get_mesh_stats</code>, <code>get_vertices</code>, <code>clear_mesh</code></li>
+        <li><code>add_vertices</code>, <code>set_vertex</code>, <code>move_vertices</code>, <code>scale_vertices</code>, <code>rotate_vertices</code>, <code>select_vertices</code></li>
+        <li><code>connect_vertices</code>, <code>generate_neighbor_edges</code></li>
+        <li><code>create_face</code>, <code>create_faces</code>, <code>generate_grid_faces</code></li>
+        <li><code>triangulate_mesh</code>, <code>recalculate_normals</code>, <code>merge_vertices</code>, <code>remove_duplicate_vertices</code>, <code>create_face_from_selected</code></li>
+        <li><code>reconstruct_surface</code></li>
+        <li><code>set_object_mode</code>, <code>set_visibility</code>, <code>apply_transform</code>, <code>export_mesh</code></li>
+        <li><code>list_commands</code></li>
+      </ul>
+    </section>
+
+    <section style="background:white;padding:14px;border:1px solid #ccc;border-radius:8px">
+      <h2>How it connects</h2>
+      <p style="font-size:14px">Webpage → Python server port 3000 → Blender addon port 8765.</p>
+      <p style="font-size:14px">Keep Blender and the Python server running while using this page.</p>
+      <p style="font-size:14px">The floating Server response box stays on screen. Drag its title bar to move it, drag its bottom-right corner to resize it, and use Hide to shrink it.</p>
+    </section>
+  </aside>
+</div>
+
+<section class="myCard">
+  <h2>Command reference (geometry commands)</h2>
+  <ul style="font-size:14px">
+    <li>Every command is one JSON object with an <code>action</code> name. An optional <code>id</code> is sent back in the reply.</li>
+    <li>Commands that change an existing object need <code>object</code>, the exact object name.</li>
+    <li>Rotation values are radians. Vertex numbers start at 0. Vertex coordinates are in the object's own space.</li>
+    <li>Success replies have <code>"ok": true</code> and mesh commands include <code>vertices</code>, <code>edges</code> and <code>faces</code> counts.</li>
+    <li>Failures reply <code>"ok": false</code> with a <code>message</code>. Unknown parameter names are rejected, and the message lists the allowed ones.</li>
+    <li>Faces use vertex numbers, never XYZ coordinates.</li>
+  </ul>
+  <p>
+    <input type="button" value="Show a plain-text command list" onclick="myShowCommandList()">
+    <input type="button" value="Copy it" onclick="myCopyCommandList()">
+    <span id="myCopyNote" class="myNote"></span>
+  </p>
+  <textarea id="myCommandListText" rows="6" style="width:98%;font-family:monospace;font-size:12px" placeholder="The plain-text list appears here"></textarea>
+  <div id="myReferenceList"></div>
+</section>
+
+<div id="myResponseBox" style="position:fixed;top:10px;right:10px;width:400px;height:360px;min-width:220px;min-height:44px;max-width:96vw;max-height:90vh;display:flex;flex-direction:column;resize:both;overflow:hidden;background:white;border:3px solid #0066cc;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,0.35);z-index:1000">
+  <div id="myResponseTitle" onpointerdown="myDragStart(event)" onpointermove="myDragMove(event)" onpointerup="myDragEnd()" style="background:#0066cc;color:white;padding:6px 10px;cursor:move;touch-action:none;user-select:none;display:flex;justify-content:space-between;align-items:center;gap:8px">
+    <b>Server response (drag me)</b>
+    <span>
+      <input type="button" value="Clear" onclick="document.getElementById('myOutput').textContent = ''">
+      <input id="myHideButton" type="button" value="Hide" onclick="myToggleResponse()">
+    </span>
+  </div>
+  <div style="padding:3px 10px;background:#dde9f7;font-size:12px"><b>Command sent</b></div>
+  <pre id="myLastCommand" style="flex:none;max-height:32%;margin:0;padding:6px 10px;background:#f6f6f6;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;font-size:12px">(nothing sent yet)</pre>
+  <div style="padding:3px 10px;background:#dde9f7;font-size:12px"><b>Response</b> (red text means an error)</div>
+  <pre id="myOutput" style="flex:1;margin:0;padding:10px;background:#eee;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;font-size:13px">Waiting for response...</pre>
+</div>
+
+<script>
+let mySocket = null;
+let myAutoListCount = 0;
+let myRefreshTimer = null;
+let myBatch = [];
+let myBatchTotal = 0;
+let myBatchLog = "";
+
+let myChangingActions = [
+    "move", "set_rotation", "set_scale", "reset", "create_primitive", "rename",
+    "duplicate", "delete", "select", "set_color", "keyframe",
+    "create_point_cloud", "create_mesh", "create_object", "create_torus", "create_sphere",
+    "create_cylinder", "create_grid", "reconstruct_surface",
+    "rename_object", "duplicate_object", "delete_object", "select_object"
+];
+
+let myCreatingActions = [
+    "create_primitive", "duplicate", "rename", "create_point_cloud", "create_mesh", "create_object",
+    "create_torus", "create_sphere", "create_cylinder", "create_grid", "reconstruct_surface",
+    "rename_object", "duplicate_object"
+];
+
+function myConnect() {
+    if (mySocket && (mySocket.readyState === WebSocket.OPEN || mySocket.readyState === WebSocket.CONNECTING)) {
+        mySocket.close();
+    }
+
+    document.getElementById("myStatus").textContent = "Connecting to Python server...";
+
+    mySocket = new WebSocket("ws://" + location.host + "/ws");
+
+    mySocket.onopen = () => {
+        document.getElementById("myStatus").textContent = "Connected to Python server; checking Blender...";
+    };
+
+    mySocket.onmessage = (myEvent) => {
+        let myResult;
+
+        try {
+            myResult = JSON.parse(myEvent.data);
+        } catch (myError) {
+            myResult = { ok: false, message: "Could not parse server response: " + myEvent.data };
+        }
+
+        myHandleResult(myResult);
+    };
+
+    mySocket.onclose = () => {
+        document.getElementById("myStatus").textContent = "Disconnected. Click Reconnect.";
+    };
+
+    mySocket.onerror = () => {
+        document.getElementById("myStatus").textContent = "WebSocket connection error";
+    };
+}
+
+function myHandleResult(myResult) {
+    if (myResult.action === "list_objects" && myAutoListCount > 0) {
+        myAutoListCount--;
+        if (myResult.ok) {
+            myShowObjects(myResult.items || []);
+        }
+        return;
+    }
+
+    if (myResult.action === "get_vertices" && myLoadVerticesNext) {
+        myLoadVerticesNext = false;
+        if (myResult.ok) {
+            myShowPoints(myResult.points || []);
+        }
+    }
+
+    let myOutput = document.getElementById("myOutput");
+    let myInBatch = myBatchTotal > 0;
+    myOutput.style.color = myResult.ok ? "#000" : "#b00020";
+
+    if (myInBatch) {
+        myBatchLog += "Step " + (myBatchTotal - myBatch.length) + " of " + myBatchTotal + " (" + myResult.action + "): " + JSON.stringify(myResult) + "\n\n";
+        myOutput.textContent = myBatchLog;
+    } else {
+        let myText = JSON.stringify(myResult, null, 2);
+        if (myText.length > 20000) {
+            myText = myText.slice(0, 20000) + "\n... (" + myText.length + " characters in total, shortened)";
+        }
+        myOutput.textContent = myText;
+    }
+
+    if (myResult.ok && typeof myResult.vertices === "number" && myResult.object) {
+        myShowStats(myResult);
+    }
+
+    if (myResult.ok) {
+        document.getElementById("myStatus").textContent = "Blender bridge is connected";
+    } else {
+        document.getElementById("myStatus").textContent = "Connected to Python; Blender/action reported a problem";
+    }
+
+    if (myResult.ok) {
+        if (myResult.action === "list_objects") {
+            myShowObjects(myResult.items || []);
+        }
+
+        if (myCreatingActions.includes(myResult.action) && myResult.object) {
+            document.getElementById("myObject").value = myResult.object;
+        }
+
+        if (myResult.action === "status" || myChangingActions.includes(myResult.action)) {
+            myAutoRefreshList();
+        }
+    }
+
+    if (myInBatch) {
+        if (!myResult.ok) {
+            myBatch = [];
+            myBatchTotal = 0;
+            myOutput.textContent = myBatchLog + "Batch stopped because a step failed.";
+        } else if (myBatch.length > 0) {
+            myBatchNext();
+        } else {
+            myBatchTotal = 0;
+            myOutput.textContent = myBatchLog + "Batch finished.";
+        }
+    }
+}
+
+function myAutoRefreshList() {
+    clearTimeout(myRefreshTimer);
+    myRefreshTimer = setTimeout(() => {
+        if (mySendCommand({ action: "list_objects" })) {
+            myAutoListCount++;
+        }
+    }, 300);
+}
+
+function myShowObjects(myItems) {
+    let myBox = document.getElementById("myObjectList");
+    let myDataList = document.getElementById("myObjectNames");
+
+    myBox.innerHTML = "";
+    myDataList.innerHTML = "";
+
+    if (myItems.length === 0) {
+        myBox.textContent = "The scene has no objects.";
+        return;
+    }
+
+    myItems.forEach((myItem) => {
+        let myButton = document.createElement("input");
+        myButton.type = "button";
+        myButton.value = myItem.name + " (" + myItem.type.toLowerCase() + ")";
+        myButton.onclick = () => {
+            document.getElementById("myObject").value = myItem.name;
+        };
+        myBox.appendChild(myButton);
+
+        let myOption = document.createElement("option");
+        myOption.value = myItem.name;
+        myDataList.appendChild(myOption);
+    });
+}
+
+function mySendCommand(myCommand) {
+    if (!mySocket || mySocket.readyState !== WebSocket.OPEN) {
+        document.getElementById("myOutput").textContent = "Not connected. Click Reconnect.";
+        return false;
+    }
+
+    let myShown = JSON.stringify(myCommand, null, 2);
+    if (myShown.length > 1500) {
+        myShown = myShown.slice(0, 1500) + "\n... (" + myShown.length + " characters in total)";
+    }
+    document.getElementById("myLastCommand").textContent = myShown;
+
+    mySocket.send(JSON.stringify(myCommand));
+    return true;
+}
+
+function myGetObjectName() {
+    return document.getElementById("myObject").value.trim() || "Cube";
+}
+
+function myNumber(myId) {
+    return Number(document.getElementById(myId).value);
+}
+
+function myRadians(myId) {
+    return myNumber(myId) * Math.PI / 180;
+}
+
+function myGetLocation() {
+    return [myNumber("myLocX"), myNumber("myLocY"), myNumber("myLocZ")];
+}
+
+function myGetRotation() {
+    return [myRadians("myRotX"), myRadians("myRotY"), myRadians("myRotZ")];
+}
+
+function myGetScale() {
+    return [myNumber("myScaleX"), myNumber("myScaleY"), myNumber("myScaleZ")];
+}
+
+function mySetLocation() {
+    mySendCommand({ action: "move", object: myGetObjectName(), location: myGetLocation() });
+}
+
+function mySetRotation() {
+    mySendCommand({ action: "set_rotation", object: myGetObjectName(), rotation: myGetRotation() });
+}
+
+function mySetScale() {
+    mySendCommand({ action: "set_scale", object: myGetObjectName(), scale: myGetScale() });
+}
+
+function mySetColor() {
+    let myHex = document.getElementById("myColor").value;
+    let myRgb = [
+        parseInt(myHex.slice(1, 3), 16) / 255,
+        parseInt(myHex.slice(3, 5), 16) / 255,
+        parseInt(myHex.slice(5, 7), 16) / 255,
+        1
+    ];
+    mySendCommand({ action: "set_color", object: myGetObjectName(), color: myRgb });
+}
+
+function myResetObject() {
+    mySendCommand({ action: "reset", object: myGetObjectName() });
+}
+
+function myMoveOrigin() {
+    document.getElementById("myLocX").value = 0;
+    document.getElementById("myLocY").value = 0;
+    document.getElementById("myLocZ").value = 0;
+    mySetLocation();
+}
+
+function mySelectObject() {
+    mySendCommand({ action: "select", object: myGetObjectName() });
+}
+
+function myCreatePrimitive() {
+    let myType = document.getElementById("myPrimitive").value;
+    let myName = prompt("Name for the new " + myType + "?", "My" + myType);
+
+    if (!myName || !myName.trim()) {
+        return;
+    }
+
+    mySendCommand({ action: "create_primitive", primitive: myType, name: myName.trim() });
+}
+
+function myRenameObject() {
+    mySendCommand({
+        action: "rename",
+        object: myGetObjectName(),
+        new_name: document.getElementById("myNewName").value.trim()
+    });
+}
+
+function myDuplicateObject() {
+    mySendCommand({
+        action: "duplicate",
+        object: myGetObjectName(),
+        new_name: document.getElementById("myNewName").value.trim(),
+        location: [myNumber("myDupX"), myNumber("myDupY"), myNumber("myDupZ")]
+    });
+}
+
+function myDeleteObject() {
+    if (confirm("Delete " + myGetObjectName() + " from the Blender scene?")) {
+        mySendCommand({ action: "delete", object: myGetObjectName() });
+    }
+}
+
+function myListObjects() {
+    mySendCommand({ action: "list_objects" });
+}
+
+function myGetObjectInfo() {
+    mySendCommand({ action: "object_info", object: myGetObjectName() });
+}
+
+function myInsertKeyframe() {
+    mySendCommand({
+        action: "keyframe",
+        object: myGetObjectName(),
+        frame: myNumber("myFrame"),
+        location: myGetLocation(),
+        rotation: myGetRotation(),
+        scale: myGetScale()
+    });
+}
+
+function mySetTimeline() {
+    mySendCommand({
+        action: "set_timeline",
+        frame_start: myNumber("myFrameStart"),
+        frame_end: myNumber("myFrameEnd"),
+        fps: myNumber("myFps")
+    });
+}
+
+function myGoToFrame() {
+    mySendCommand({ action: "set_timeline", frame: myNumber("myFrame") });
+}
+
+function mySaveFile() {
+    if (confirm("Save the current Blender project file?")) {
+        mySendCommand({ action: "save_file" });
+    }
+}
+
+function myRenderImage() {
+    if (confirm("Render a still image of the current Blender scene?")) {
+        document.getElementById("myOutput").textContent = "Rendering image... a Blender render window should open. Waiting for it to finish.";
+        mySendCommand({
+            action: "render_image",
+            preset: document.getElementById("myRenderPreset").value
+        });
+    }
+}
+
+function myRenderMovie() {
+    if (confirm("Start rendering the animation (frames " + myNumber("myFrameStart") + " to " + myNumber("myFrameEnd") + ")?")) {
+        document.getElementById("myOutput").textContent = "Rendering movie... a Blender render window should open. Waiting for it to finish.";
+        mySendCommand({
+            action: "render_movie",
+            preset: document.getElementById("myRenderPreset").value,
+            frame_start: myNumber("myFrameStart"),
+            frame_end: myNumber("myFrameEnd"),
+            movie_format: document.getElementById("myMovieFormat").value
+        });
+    }
+}
+
+function mySendCustom() {
+    let myParsed;
+
+    try {
+        myParsed = JSON.parse(document.getElementById("myJson").value);
+    } catch (myError) {
+        document.getElementById("myOutput").textContent = "JSON error: " + myError.message;
+        return;
+    }
+
+    if (Array.isArray(myParsed)) {
+        let myAllObjects = myParsed.length > 0 && myParsed.every((myItem) => myItem && typeof myItem === "object" && !Array.isArray(myItem));
+
+        if (!myAllObjects) {
+            document.getElementById("myOutput").textContent = "A recipe must be a list of command objects.";
+            return;
+        }
+
+        myBatch = myParsed.slice();
+        myBatchTotal = myBatch.length;
+        myBatchLog = "";
+        myBatchNext();
+    } else {
+        mySendCommand(myParsed);
+    }
+}
+
+function myBatchNext() {
+    let myStep = myBatchTotal - myBatch.length + 1;
+    let myCommand = myBatch.shift();
+
+    document.getElementById("myOutput").textContent = myBatchLog + "Running step " + myStep + " of " + myBatchTotal + " (" + myCommand.action + ")...";
+
+    if (!mySendCommand(myCommand)) {
+        myBatch = [];
+        myBatchTotal = 0;
+    }
+}
+
+let myExamples = [
+    {
+        group: "Single commands (every option shown)",
+        label: "status",
+        note: "Bridge check: Blender version, scene, file path, current frame, frame range and fps. The id field is optional on every command; it is sent back in the reply so an agent can match answers to requests.",
+        text: `{
+  "action": "status",
+  "id": "status-1"
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "list_objects",
+        note: "Returns every object in the scene with its name, type and location, plus the active object.",
+        text: `{
+  "action": "list_objects",
+  "id": "list-1"
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "create_primitive (name, location, rotation, scale)",
+        note: "primitive is one of: cube, uv_sphere, ico_sphere, cylinder, cone, torus, plane, monkey. name is optional (Blender adds .001 if the name is taken). Rotation is in radians: 1.5708 = 90 degrees.",
+        text: `{
+  "action": "create_primitive",
+  "id": "make-1",
+  "primitive": "torus",
+  "name": "Ring",
+  "location": [0, 0, 2],
+  "rotation": [1.5708, 0, 0],
+  "scale": [1.5, 1.5, 1.5]
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "move",
+        note: "Sets the object's location as [x, y, z] in Blender units.",
+        text: `{
+  "action": "move",
+  "id": "move-1",
+  "object": "Cube",
+  "location": [2, 1, 0]
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "set_rotation",
+        note: "Euler rotation in radians: 0.5236 = 30 degrees, 0.7854 = 45 degrees, 1.5708 = 90 degrees.",
+        text: `{
+  "action": "set_rotation",
+  "id": "rotate-1",
+  "object": "Cube",
+  "rotation": [0.5236, 0.7854, 1.5708]
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "set_scale",
+        note: "Sets the scale on each axis. 1 is normal size.",
+        text: `{
+  "action": "set_scale",
+  "id": "scale-1",
+  "object": "Cube",
+  "scale": [2, 0.5, 1]
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "set_color",
+        note: "color is [red, green, blue] or [red, green, blue, alpha], each from 0 to 1. A material named Cube_color is created and assigned.",
+        text: `{
+  "action": "set_color",
+  "id": "color-1",
+  "object": "Cube",
+  "color": [1.0, 0.2, 0.1, 1.0]
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "reset",
+        note: "Puts location back to the origin, rotation to zero and scale to 1.",
+        text: `{
+  "action": "reset",
+  "id": "reset-1",
+  "object": "Cube"
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "select",
+        note: "Selects the object and makes it the active object in Blender.",
+        text: `{
+  "action": "select",
+  "id": "select-1",
+  "object": "Cube"
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "rename",
+        note: "Renames an object. The reply shows the final name, which can get .001 added if the name already exists.",
+        text: `{
+  "action": "rename",
+  "id": "rename-1",
+  "object": "Ring",
+  "new_name": "Donut"
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "duplicate (new_name, location, rotation, scale)",
+        note: "Copies an object and its mesh data. new_name, location, rotation and scale are all optional and apply to the copy.",
+        text: `{
+  "action": "duplicate",
+  "id": "dup-1",
+  "object": "Cube",
+  "new_name": "CubeCopy",
+  "location": [4, 0, 0],
+  "rotation": [0, 0, 0.7854],
+  "scale": [0.5, 0.5, 0.5]
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "delete",
+        note: "Removes the object from the scene. This cannot be undone from this page.",
+        text: `{
+  "action": "delete",
+  "id": "delete-1",
+  "object": "CubeCopy"
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "object_info",
+        note: "Returns type, location, rotation, scale, dimensions, parent and visibility for one object.",
+        text: `{
+  "action": "object_info",
+  "id": "info-1",
+  "object": "Cube"
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "keyframe (location, rotation, scale)",
+        note: "Sets the values you give and keys them at the frame. Leave out location, rotation or scale to skip keying that property. If you give none of them, all three are keyed from the current values.",
+        text: `{
+  "action": "keyframe",
+  "id": "key-1",
+  "object": "Cube",
+  "frame": 24,
+  "location": [0, 0, 3],
+  "rotation": [0, 0, 3.1416],
+  "scale": [1.5, 1.5, 1.5]
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "set_timeline (start, end, fps, current frame)",
+        note: "Every field is optional. frame moves the playhead to that frame.",
+        text: `{
+  "action": "set_timeline",
+  "id": "timeline-1",
+  "frame_start": 1,
+  "frame_end": 72,
+  "fps": 24,
+  "frame": 1
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "save_file",
+        note: "Saves the .blend file. The file must already have been saved once in Blender so it has a path.",
+        text: `{
+  "action": "save_file",
+  "id": "save-1"
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "render_image (preset, frame)",
+        note: "preset is temp, project (the //renders folder next to your .blend) or keep (Blender's own output path). frame is optional. A Blender render window opens and the reply lists the saved file.",
+        text: `{
+  "action": "render_image",
+  "id": "render-1",
+  "preset": "temp",
+  "frame": 1
+}`
+    },
+    {
+        group: "Single commands (every option shown)",
+        label: "render_movie (preset, frames, format)",
+        note: "preset is temp, project or keep. frame_start and frame_end are optional. movie_format is mp4 (one video file) or png_sequence (one image per frame).",
+        text: `{
+  "action": "render_movie",
+  "id": "movie-1",
+  "preset": "temp",
+  "frame_start": 1,
+  "frame_end": 24,
+  "movie_format": "mp4"
+}`
+    },
+    {
+        group: "Recipes (a list of commands run in order)",
+        label: "Recipe: bouncing ball animation (6 steps)",
+        note: "Creates a red ball, sets a 48 frame timeline, then keys position and a squash at the bottom of the bounce. Run it once, because a second run would make Ball.001.",
+        text: `[
+  {"action": "create_primitive", "primitive": "uv_sphere", "name": "Ball", "location": [3, 0, 3]},
+  {"action": "set_color", "object": "Ball", "color": [1, 0.3, 0.1, 1]},
+  {"action": "set_timeline", "frame_start": 1, "frame_end": 48, "fps": 24, "frame": 1},
+  {"action": "keyframe", "object": "Ball", "frame": 1, "location": [3, 0, 3], "scale": [1, 1, 1]},
+  {"action": "keyframe", "object": "Ball", "frame": 24, "location": [3, 0, 1], "scale": [1.3, 1.3, 0.7]},
+  {"action": "keyframe", "object": "Ball", "frame": 48, "location": [3, 0, 3], "scale": [1, 1, 1]}
+]`
+    },
+    {
+        group: "Recipes (a list of commands run in order)",
+        label: "Recipe: spinning cube animation (5 steps)",
+        note: "Resets the Cube, colors it orange, then keys one full turn around Z over 48 frames (6.2832 radians = 360 degrees).",
+        text: `[
+  {"action": "reset", "object": "Cube"},
+  {"action": "set_color", "object": "Cube", "color": [1, 0.55, 0, 1]},
+  {"action": "set_timeline", "frame_start": 1, "frame_end": 48, "fps": 24, "frame": 1},
+  {"action": "keyframe", "object": "Cube", "frame": 1, "rotation": [0, 0, 0]},
+  {"action": "keyframe", "object": "Cube", "frame": 48, "rotation": [0, 0, 6.2832]}
+]`
+    },
+    {
+        group: "Recipes (a list of commands run in order)",
+        label: "Recipe: object life cycle (8 steps)",
+        note: "Create, color, duplicate, rename, select, inspect, delete and list. Shows what each object command returns.",
+        text: `[
+  {"action": "create_primitive", "primitive": "cone", "name": "Box", "location": [-3, 0, 0], "scale": [1, 1, 2]},
+  {"action": "set_color", "object": "Box", "color": [0.2, 0.5, 1]},
+  {"action": "duplicate", "object": "Box", "new_name": "BoxCopy", "location": [-3, 3, 0], "rotation": [0, 0.5236, 0], "scale": [0.5, 0.5, 1]},
+  {"action": "rename", "object": "BoxCopy", "new_name": "BoxFinal"},
+  {"action": "select", "object": "BoxFinal"},
+  {"action": "object_info", "object": "BoxFinal"},
+  {"action": "delete", "object": "Box"},
+  {"action": "list_objects"}
+]`
+    },
+    {
+        group: "Recipes (a list of commands run in order)",
+        label: "Recipe: render test, still then short movie (2 steps)",
+        note: "Renders one still image, then frames 1 to 12 as an MP4, both into the temp folder. Blender shows a render window for each.",
+        text: `[
+  {"action": "render_image", "preset": "temp", "frame": 1},
+  {"action": "render_movie", "preset": "temp", "frame_start": 1, "frame_end": 12, "movie_format": "mp4"}
+]`
+    }
+];
+
+// ------------------------------------------------------------
+// v011 helpers
+// ------------------------------------------------------------
+
+let myLoadVerticesNext = false;
+
+function myShowError(myMessage) {
+    let myOutput = document.getElementById("myOutput");
+    myOutput.style.color = "#b00020";
+    myOutput.textContent = "Page error: " + myMessage;
+}
+
+function myVec3(myIdA, myIdB, myIdC) {
+    return [myNumber(myIdA), myNumber(myIdB), myNumber(myIdC)];
+}
+
+function myDegVec3(myIdA, myIdB, myIdC) {
+    return [myRadians(myIdA), myRadians(myIdB), myRadians(myIdC)];
+}
+
+function myInt(myId) {
+    return Math.round(Number(document.getElementById(myId).value));
+}
+
+function myChecked(myId) {
+    return document.getElementById(myId).checked;
+}
+
+function myValue(myId) {
+    return document.getElementById(myId).value;
+}
+
+function myParseNumberLines(myText, myCount, myLabel) {
+    let myRows = [];
+    let myLines = myText.split("\n");
+
+    for (let myI = 0; myI < myLines.length; myI++) {
+        let myLine = myLines[myI].trim();
+        if (myLine === "") {
+            continue;
+        }
+        let myParts = myLine.split(/[\s,;]+/).map(Number);
+        if (myParts.length !== myCount || myParts.some(isNaN)) {
+            throw new Error(myLabel + " line " + (myI + 1) + " needs " + myCount + " numbers");
+        }
+        myRows.push(myParts);
+    }
+
+    if (myRows.length === 0) {
+        throw new Error("There are no " + myLabel + "s yet");
+    }
+    return myRows;
+}
+
+function myParseIndexLines(myText, myMinimum, myLabel) {
+    let myRows = [];
+    let myLines = myText.split("\n");
+
+    for (let myI = 0; myI < myLines.length; myI++) {
+        let myLine = myLines[myI].trim();
+        if (myLine === "") {
+            continue;
+        }
+        let myParts = myLine.split(/[\s,;]+/).map(Number);
+        if (myParts.length < myMinimum || myParts.some((myNum) => !Number.isInteger(myNum) || myNum < 0)) {
+            throw new Error(myLabel + " line " + (myI + 1) + " needs at least " + myMinimum + " whole numbers (0 or more)");
+        }
+        myRows.push(myParts);
+    }
+
+    if (myRows.length === 0) {
+        throw new Error("There are no " + myLabel + "s yet");
+    }
+    return myRows;
+}
+
+function myParseWhich() {
+    let myText = myValue("myWhich").trim().toLowerCase();
+
+    if (myText === "" || myText === "all") {
+        return "all";
+    }
+    if (myText === "selected" || myText === "none") {
+        return myText;
+    }
+
+    let myParts = myText.split(/[\s,;]+/).map(Number);
+    if (myParts.some((myNum) => !Number.isInteger(myNum) || myNum < 0)) {
+        throw new Error("Which vertices: type all, selected, or whole numbers like 0,1,2");
+    }
+    return myParts;
+}
+
+// ------------------------------------------------------------
+// 7. Point cloud
+// ------------------------------------------------------------
+
+function myPointTarget() {
+    return Math.max(1, Math.min(20000, myInt("myPointCount")));
+}
+
+function myUpdatePointCount() {
+    let myLines = myValue("myPointText").split("\n").filter((myLine) => myLine.trim() !== "");
+    document.getElementById("myPointTotal").textContent = myLines.length;
+}
+
+function myShowPoints(myPoints) {
+    document.getElementById("myPointText").value = myPoints.map((myPoint) => myPoint.map((myNum) => myNum.toFixed(4)).join(" ")).join("\n");
+    myUpdatePointCount();
+}
+
+function myGenRandom() {
+    let myHalf = myNumber("myPointSize") / 2;
+    let myPoints = [];
+    for (let myI = 0; myI < myPointTarget(); myI++) {
+        myPoints.push([(Math.random() * 2 - 1) * myHalf, (Math.random() * 2 - 1) * myHalf, (Math.random() * 2 - 1) * myHalf]);
+    }
+    myShowPoints(myPoints);
+}
+
+function myGenSphere() {
+    let myRadius = myNumber("myPointSize");
+    let myCount = myPointTarget();
+    let myGolden = Math.PI * (3 - Math.sqrt(5));
+    let myPoints = [];
+    for (let myI = 0; myI < myCount; myI++) {
+        let myZ = 1 - 2 * (myI + 0.5) / myCount;
+        let myRing = Math.sqrt(Math.max(0, 1 - myZ * myZ));
+        let myTheta = myGolden * myI;
+        myPoints.push([myRadius * myRing * Math.cos(myTheta), myRadius * myRing * Math.sin(myTheta), myRadius * myZ]);
+    }
+    myShowPoints(myPoints);
+}
+
+function myGenTorusPoints() {
+    let myMain = myNumber("myPointSize");
+    let myTube = myMain * 0.3;
+    let myPoints = [];
+    for (let myI = 0; myI < myPointTarget(); myI++) {
+        let myU = Math.random() * 2 * Math.PI;
+        let myV = Math.random() * 2 * Math.PI;
+        let myRing = myMain + myTube * Math.cos(myV);
+        myPoints.push([myRing * Math.cos(myU), myRing * Math.sin(myU), myTube * Math.sin(myV)]);
+    }
+    myShowPoints(myPoints);
+}
+
+function myGenFunction() {
+    let myFunction;
+
+    try {
+        myFunction = new Function("x", "y", "pi", "e", "with (Math) { return (" + myValue("myFunctionText") + "); }");
+    } catch (myError) {
+        myShowError("Function problem: " + myError.message);
+        return;
+    }
+
+    let myRange = Math.abs(myNumber("myFunctionRange")) || 3;
+    let myN = Math.max(2, Math.ceil(Math.sqrt(myPointTarget())));
+    let myPoints = [];
+
+    try {
+        for (let myJ = 0; myJ < myN; myJ++) {
+            let myY = -myRange + 2 * myRange * myJ / (myN - 1);
+            for (let myI = 0; myI < myN; myI++) {
+                let myX = -myRange + 2 * myRange * myI / (myN - 1);
+                let myZ = Number(myFunction(myX, myY, Math.PI, Math.E));
+                if (!isFinite(myZ)) {
+                    throw new Error("The function gave a non-number at x=" + myX.toFixed(2) + ", y=" + myY.toFixed(2));
+                }
+                myPoints.push([myX, myY, myZ]);
+            }
+        }
+    } catch (myError) {
+        myShowError(myError.message);
+        return;
+    }
+
+    myShowPoints(myPoints);
+}
+
+function myClearPoints() {
+    document.getElementById("myPointText").value = "";
+    myUpdatePointCount();
+}
+
+function myCreateCloud() {
+    try {
+        let myPoints = myParseNumberLines(myValue("myPointText"), 3, "point");
+        mySendCommand({ action: "create_point_cloud", name: myValue("myCloudName").trim() || "MyPoints", points: myPoints });
+    } catch (myError) {
+        myShowError(myError.message);
+    }
+}
+
+function myLoadVertices() {
+    myLoadVerticesNext = true;
+    mySendCommand({ action: "get_vertices", object: myGetObjectName(), start: 0, count: 5000 });
+}
+
+// ------------------------------------------------------------
+// 8. Vertices
+// ------------------------------------------------------------
+
+function myAddVertices() {
+    try {
+        let myPoints = myParseNumberLines(myValue("myVertexText"), 3, "vertex");
+        mySendCommand({ action: "add_vertices", object: myGetObjectName(), vertices: myPoints, method: myValue("myAddMethod") });
+    } catch (myError) {
+        myShowError(myError.message);
+    }
+}
+
+function mySetVertex() {
+    mySendCommand({ action: "set_vertex", object: myGetObjectName(), index: myInt("myVertIndex"), position: myVec3("myVertX", "myVertY", "myVertZ") });
+}
+
+function myMoveVertices() {
+    try {
+        mySendCommand({ action: "move_vertices", object: myGetObjectName(), offset: myVec3("myMoveX", "myMoveY", "myMoveZ"), indices: myParseWhich() });
+    } catch (myError) {
+        myShowError(myError.message);
+    }
+}
+
+function myScaleVertices() {
+    try {
+        mySendCommand({ action: "scale_vertices", object: myGetObjectName(), scale: myVec3("myVScaleX", "myVScaleY", "myVScaleZ"), indices: myParseWhich() });
+    } catch (myError) {
+        myShowError(myError.message);
+    }
+}
+
+function myRotateVertices() {
+    try {
+        mySendCommand({ action: "rotate_vertices", object: myGetObjectName(), rotation: myDegVec3("myVRotX", "myVRotY", "myVRotZ"), indices: myParseWhich() });
+    } catch (myError) {
+        myShowError(myError.message);
+    }
+}
+
+function mySelectVertices() {
+    try {
+        mySendCommand({ action: "select_vertices", object: myGetObjectName(), indices: myParseWhich(), mode: myValue("mySelectMode") });
+    } catch (myError) {
+        myShowError(myError.message);
+    }
+}
+
+function myShowStatsNow() {
+    mySendCommand({ action: "get_mesh_stats", object: myGetObjectName() });
+}
+
+// ------------------------------------------------------------
+// 9. Edges
+// ------------------------------------------------------------
+
+function myConnectPairs() {
+    try {
+        let myPairs = myParseIndexLines(myValue("myPairText"), 2, "pair");
+        if (myPairs.some((myPair) => myPair.length !== 2)) {
+            throw new Error("Each pair line must have exactly 2 numbers");
+        }
+        mySendCommand({ action: "connect_vertices", object: myGetObjectName(), pairs: myPairs });
+    } catch (myError) {
+        myShowError(myError.message);
+    }
+}
+
+function myConnectSelected() {
+    mySendCommand({ action: "connect_vertices", object: myGetObjectName(), use_selected: true });
+}
+
+function myGenerateNeighborEdges() {
+    let myCommand = { action: "generate_neighbor_edges", object: myGetObjectName(), neighbors: myInt("myNeighbors") };
+    if (myValue("myMaxDistance").trim() !== "") {
+        myCommand.max_distance = myNumber("myMaxDistance");
+    }
+    mySendCommand(myCommand);
+}
+
+// ------------------------------------------------------------
+// 10. Faces
+// ------------------------------------------------------------
+
+function myCreateFace() {
+    try {
+        let myRows = myParseIndexLines(myValue("myFaceIndexes"), 3, "face");
+        if (myRows.length !== 1) {
+            throw new Error("Type just one face here; use the Many faces box for more");
+        }
+        mySendCommand({ action: "create_face", object: myGetObjectName(), indices: myRows[0] });
+    } catch (myError) {
+        myShowError(myError.message);
+    }
+}
+
+function myQuickFace(myCount) {
+    let myIndexes = [];
+    for (let myI = 0; myI < myCount; myI++) {
+        myIndexes.push(myI);
+    }
+    document.getElementById("myFaceIndexes").value = myIndexes.join(" ");
+    mySendCommand({ action: "create_face", object: myGetObjectName(), indices: myIndexes });
+}
+
+function myFaceFromSelected() {
+    mySendCommand({ action: "create_face", object: myGetObjectName(), use_selected: true });
+}
+
+function myCreateFaces() {
+    try {
+        mySendCommand({ action: "create_faces", object: myGetObjectName(), faces: myParseIndexLines(myValue("myFaceList"), 3, "face") });
+    } catch (myError) {
+        myShowError(myError.message);
+    }
+}
+
+function myGenerateGridFaces() {
+    mySendCommand({
+        action: "generate_grid_faces",
+        object: myGetObjectName(),
+        columns: myInt("myGridCols"),
+        rows: myInt("myGridRows"),
+        split: myValue("myGridSplit")
+    });
+}
+
+// ------------------------------------------------------------
+// 11. Math shapes
+// ------------------------------------------------------------
+
+function myShowShapeBlock() {
+    let myKind = myValue("myShapeKind");
+    ["torus", "sphere", "cylinder", "grid"].forEach((myName) => {
+        let myId = "myShape" + myName.charAt(0).toUpperCase() + myName.slice(1);
+        document.getElementById(myId).style.display = (myName === myKind) ? "block" : "none";
+    });
+}
+
+function myCreateShape() {
+    let myKind = myValue("myShapeKind");
+    let myName = myValue("myShapeName").trim() || "MyShape";
+
+    if (myKind === "torus") {
+        mySendCommand({
+            action: "create_torus",
+            name: myName,
+            main_radius: myNumber("myTorusMain"),
+            tube_radius: myNumber("myTorusTube"),
+            major_segments: myInt("myTorusMajor"),
+            minor_segments: myInt("myTorusMinor"),
+            irregularity: myNumber("myTorusBumps")
+        });
+    } else if (myKind === "sphere") {
+        mySendCommand({
+            action: "create_sphere",
+            name: myName,
+            radius: myNumber("mySphereRadius"),
+            segments: myInt("mySphereSegments"),
+            rings: myInt("mySphereRings")
+        });
+    } else if (myKind === "cylinder") {
+        mySendCommand({
+            action: "create_cylinder",
+            name: myName,
+            radius: myNumber("myCylRadius"),
+            height: myNumber("myCylHeight"),
+            segments: myInt("myCylSegments"),
+            caps: myChecked("myCylCaps")
+        });
+    } else {
+        let myCommand = {
+            action: "create_grid",
+            name: myName,
+            width: myNumber("myGridWidth"),
+            height: myNumber("myGridHeight"),
+            x_subdivisions: myInt("myGridNx"),
+            y_subdivisions: myInt("myGridNy")
+        };
+        if (myValue("myGridZ").trim() !== "") {
+            myCommand.z_function = myValue("myGridZ").trim();
+        }
+        mySendCommand(myCommand);
+    }
+}
+
+function myMakeTorusData(myMain, myTube, myMajor, myMinor) {
+    let myVertices = [];
+    let myFaces = [];
+
+    for (let myI = 0; myI < myMajor; myI++) {
+        let myU = 2 * Math.PI * myI / myMajor;
+        for (let myJ = 0; myJ < myMinor; myJ++) {
+            let myV = 2 * Math.PI * myJ / myMinor;
+            let myRing = myMain + myTube * Math.cos(myV);
+            myVertices.push([
+                Number((myRing * Math.cos(myU)).toFixed(5)),
+                Number((myRing * Math.sin(myU)).toFixed(5)),
+                Number((myTube * Math.sin(myV)).toFixed(5))
+            ]);
+        }
+    }
+
+    for (let myI = 0; myI < myMajor; myI++) {
+        let myNextI = (myI + 1) % myMajor;
+        for (let myJ = 0; myJ < myMinor; myJ++) {
+            let myNextJ = (myJ + 1) % myMinor;
+            myFaces.push([
+                myI * myMinor + myJ,
+                myNextI * myMinor + myJ,
+                myNextI * myMinor + myNextJ,
+                myI * myMinor + myNextJ
+            ]);
+        }
+    }
+
+    return { vertices: myVertices, faces: myFaces };
+}
+
+function myCreateDonutFromPoints() {
+    let myData = myMakeTorusData(myNumber("myTorusMain"), myNumber("myTorusTube"), myInt("myTorusMajor"), myInt("myTorusMinor"));
+    mySendCommand({
+        action: "create_mesh",
+        name: myValue("myShapeName").trim() || "MyDonut",
+        vertices: myData.vertices,
+        faces: myData.faces
+    });
+}
+
+// ------------------------------------------------------------
+// 12. Mesh operations
+// ------------------------------------------------------------
+
+function myRunMeshOp() {
+    let myOp = myValue("myMeshOp");
+    let myObjectName = myGetObjectName();
+
+    if (myOp === "triangulate") {
+        mySendCommand({ action: "triangulate_mesh", object: myObjectName, quad_method: myValue("myQuadMethod") });
+    } else if (myOp === "normals") {
+        mySendCommand({ action: "recalculate_normals", object: myObjectName, inside: myChecked("myNormalsInside") });
+    } else if (myOp === "merge") {
+        mySendCommand({ action: "merge_vertices", object: myObjectName, distance: myNumber("myMergeDistance") });
+    } else if (myOp === "duplicates") {
+        mySendCommand({ action: "remove_duplicate_vertices", object: myObjectName });
+    } else if (myOp === "face_selected") {
+        mySendCommand({ action: "create_face_from_selected", object: myObjectName });
+    } else if (myOp === "clear") {
+        if (confirm("Remove all vertices, edges and faces from " + myObjectName + "?")) {
+            mySendCommand({ action: "clear_mesh", object: myObjectName });
+        }
+    } else if (myOp === "edit_mode") {
+        mySendCommand({ action: "set_object_mode", object: myObjectName, mode: "EDIT" });
+    } else {
+        mySendCommand({ action: "set_object_mode", object: myObjectName, mode: "OBJECT" });
+    }
+}
+
+// ------------------------------------------------------------
+// 13. Surface reconstruction
+// ------------------------------------------------------------
+
+function myReconstruct() {
+    mySendCommand({
+        action: "reconstruct_surface",
+        object: myGetObjectName(),
+        method: myValue("myReconMethod"),
+        axis: myValue("myReconAxis"),
+        name: myValue("myReconName").trim() || "MySurface",
+        grid_columns: myInt("myReconCols"),
+        grid_rows: myInt("myReconRows"),
+        voxel_size: myNumber("myReconVoxel"),
+        depth: myInt("myReconDepth")
+    });
+}
+
+// ------------------------------------------------------------
+// 14. Object management
+// ------------------------------------------------------------
+
+function myCreateEmpty() {
+    mySendCommand({ action: "create_object", name: myValue("myEmptyName").trim() || "MyEmpty" });
+}
+
+function myHideObject(myVisible) {
+    mySendCommand({ action: "set_visibility", object: myGetObjectName(), visible: myVisible });
+}
+
+function myApplyTransform() {
+    mySendCommand({
+        action: "apply_transform",
+        object: myGetObjectName(),
+        location: myChecked("myApplyLoc"),
+        rotation: myChecked("myApplyRot"),
+        scale: myChecked("myApplyScale")
+    });
+}
+
+function myExportMesh() {
+    let myCommand = { action: "export_mesh", object: myGetObjectName(), preset: myValue("myExportPreset") };
+    if (myValue("myExportName").trim() !== "") {
+        myCommand.filename = myValue("myExportName").trim();
+    }
+    mySendCommand(myCommand);
+}
+
+// ------------------------------------------------------------
+// Statistics panel
+// ------------------------------------------------------------
+
+function myShowStats(myResult) {
+    document.getElementById("myStatObject").textContent = myResult.object;
+    document.getElementById("myStatVertices").textContent = myResult.vertices;
+    document.getElementById("myStatEdges").textContent = myResult.edges;
+    document.getElementById("myStatFaces").textContent = myResult.faces;
+
+    let myExtra = "";
+    if (typeof myResult.selected_vertices === "number") {
+        myExtra = "  (selected vertices: " + myResult.selected_vertices + ")";
+    }
+    document.getElementById("myStatExtra").textContent = myExtra;
+}
+
+// ------------------------------------------------------------
+// Command reference (one list feeds the reference section and the JSON examples)
+// ------------------------------------------------------------
+
+function myStateReply(myAction, myId, myName, myV, myE, myF, myMessage, myExtra) {
+    let myReply = {
+        ok: true,
+        action: myAction,
+        id: myId,
+        object: myName,
+        type: "MESH",
+        location: [0, 0, 0],
+        rotation: [0, 0, 0],
+        scale: [1, 1, 1],
+        vertices: myV,
+        edges: myE,
+        faces: myF,
+        message: myMessage
+    };
+    return Object.assign(myReply, myExtra || {});
+}
+
+let myTinyDonut = myMakeTorusData(1.5, 0.5, 6, 4);
+
+let myCommandDocs = [
+    {
+        name: "create_point_cloud", group: "Create objects",
+        summary: "Make an object that has only vertices. Give either points or shape.",
+        required: "none (but give points OR shape)",
+        optional: "name (PointCloud); points [[x,y,z],...] up to 200000; shape random | sphere | torus | function; count (500); seed (1); size (4, random: cube edge); radius (1, sphere); main_radius (1) and tube_radius (0.3) for torus; expression (sin(x)*cos(y)) with x_min, x_max, y_min, y_max (-3 to 3) for function; location, rotation, scale",
+        result: "The new object name and its vertex, edge and face counts. Edges and faces are 0.",
+        request: { action: "create_point_cloud", id: "cloud-1", name: "Cloud", shape: "sphere", count: 500, radius: 1.5 },
+        response: myStateReply("create_point_cloud", "cloud-1", "Cloud", 500, 0, 0, "Created point cloud Cloud with 500 vertices")
+    },
+    {
+        name: "create_mesh", group: "Create objects",
+        summary: "Make a mesh from your own vertices, optional edges and optional faces. Faces use vertex numbers.",
+        required: "vertices [[x,y,z],...]",
+        optional: "name (Mesh); edges [[a,b],...]; faces [[a,b,c,...],...] (3 or more numbers each); location, rotation, scale",
+        result: "The new object name and its counts.",
+        request: { action: "create_mesh", id: "mesh-1", name: "Square", vertices: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], faces: [[0, 1, 2, 3]] },
+        response: myStateReply("create_mesh", "mesh-1", "Square", 4, 4, 1, "Created mesh Square")
+    },
+    {
+        name: "create_object", group: "Create objects",
+        summary: "Make an empty mesh object with no geometry, ready for add_vertices.",
+        required: "none",
+        optional: "name (Object); location, rotation, scale",
+        result: "The new object name with all counts 0.",
+        request: { action: "create_object", id: "empty-1", name: "Blank" },
+        response: myStateReply("create_object", "empty-1", "Blank", 0, 0, 0, "Created empty mesh object Blank")
+    },
+    {
+        name: "create_torus", group: "Math shapes",
+        summary: "Donut mesh from parametric equations, joined into quad faces.",
+        required: "none",
+        optional: "name (Torus); main_radius (1); tube_radius (0.3); major_segments (32, 3 to 512); minor_segments (16, 3 to 512); irregularity (0, up to 0.9); seed (1); location, rotation, scale",
+        result: "The new object name and its counts. A torus always has vertices - edges + faces = 0.",
+        request: { action: "create_torus", id: "torus-1", name: "Donut", main_radius: 1.5, tube_radius: 0.5, major_segments: 32, minor_segments: 16, irregularity: 0 },
+        response: myStateReply("create_torus", "torus-1", "Donut", 512, 1024, 512, "Created torus Donut")
+    },
+    {
+        name: "create_sphere", group: "Math shapes",
+        summary: "UV sphere mesh with a pole at the top and bottom.",
+        required: "none",
+        optional: "name (Sphere); radius (1); segments (32, horizontal, 3 to 512); rings (16, vertical, 2 to 512); location, rotation, scale",
+        result: "The new object name and its counts.",
+        request: { action: "create_sphere", id: "sphere-1", name: "Ball", radius: 1, segments: 32, rings: 16 },
+        response: myStateReply("create_sphere", "sphere-1", "Ball", 482, 992, 512, "Created sphere Ball")
+    },
+    {
+        name: "create_cylinder", group: "Math shapes",
+        summary: "Cylinder mesh centred on the origin, standing along Z.",
+        required: "none",
+        optional: "name (Cylinder); radius (1); height (2); segments (32, 3 to 1024); caps (true); location, rotation, scale",
+        result: "The new object name and its counts. Caps are single many-sided faces.",
+        request: { action: "create_cylinder", id: "cyl-1", name: "Can", radius: 1, height: 2, segments: 32, caps: true },
+        response: myStateReply("create_cylinder", "cyl-1", "Can", 64, 96, 34, "Created cylinder Can")
+    },
+    {
+        name: "create_grid", group: "Math shapes",
+        summary: "Flat grid of quads in the X/Y plane, optionally lifted by a function of x and y.",
+        required: "none",
+        optional: "name (Grid); width (4); height (4); x_subdivisions (10, 1 to 500); y_subdivisions (10, 1 to 500); z_function (for example 0.5*sin(x)*cos(y)); location, rotation, scale",
+        result: "The new object name and its counts. Vertices are (x_subdivisions+1) times (y_subdivisions+1).",
+        request: { action: "create_grid", id: "grid-1", name: "Wave", width: 6, height: 6, x_subdivisions: 10, y_subdivisions: 10, z_function: "0.5*sin(x)*cos(y)" },
+        response: myStateReply("create_grid", "grid-1", "Wave", 121, 220, 100, "Created grid Wave")
+    },
+    {
+        name: "get_mesh_stats", group: "Inspect",
+        summary: "Counts, bounding box and selected vertex count for a mesh object.",
+        required: "object",
+        optional: "none",
+        result: "vertices, edges, faces, bounds_min, bounds_max, selected_vertices.",
+        request: { action: "get_mesh_stats", id: "stats-1", object: "Donut" },
+        response: myStateReply("get_mesh_stats", "stats-1", "Donut", 512, 1024, 512, "Mesh statistics for Donut", { bounds_min: [-2, -2, -0.5], bounds_max: [2, 2, 0.5], selected_vertices: 0 })
+    },
+    {
+        name: "get_vertices", group: "Inspect",
+        summary: "Read vertex coordinates (local space), a page at a time.",
+        required: "object",
+        optional: "start (0); count (100, up to 5000)",
+        result: "points [[x,y,z],...], start and returned, plus the counts.",
+        request: { action: "get_vertices", id: "verts-1", object: "Square", start: 0, count: 2 },
+        response: myStateReply("get_vertices", "verts-1", "Square", 4, 4, 1, "Returned 2 vertices", { start: 0, returned: 2, points: [[0, 0, 0], [1, 0, 0]] })
+    },
+    {
+        name: "clear_mesh", group: "Inspect",
+        summary: "Remove every vertex, edge and face but keep the object.",
+        required: "object",
+        optional: "none",
+        result: "The object with all counts 0.",
+        request: { action: "clear_mesh", id: "clear-1", object: "Cloud" },
+        response: myStateReply("clear_mesh", "clear-1", "Cloud", 0, 0, 0, "Cleared all geometry from Cloud")
+    },
+    {
+        name: "add_vertices", group: "Vertices",
+        summary: "Append vertices to an existing mesh.",
+        required: "object, vertices [[x,y,z],...]",
+        optional: "method: mesh (default, mesh.vertices.add) or bmesh (bmesh.ops.create_vert, also works in Edit Mode)",
+        result: "The object with updated counts and the method used.",
+        request: { action: "add_vertices", id: "addv-1", object: "Blank", vertices: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], method: "mesh" },
+        response: myStateReply("add_vertices", "addv-1", "Blank", 4, 0, 0, "Added 4 vertices to Blank", { method: "mesh" })
+    },
+    {
+        name: "set_vertex", group: "Vertices",
+        summary: "Set the position of one vertex.",
+        required: "object, index (whole number from 0), position [x,y,z]",
+        optional: "none",
+        result: "The new position and the counts.",
+        request: { action: "set_vertex", id: "setv-1", object: "Blank", index: 0, position: [0, 0, 1] },
+        response: myStateReply("set_vertex", "setv-1", "Blank", 4, 0, 0, "Set vertex 0", { position: [0, 0, 1] })
+    },
+    {
+        name: "move_vertices", group: "Vertices",
+        summary: "Add an offset to vertices.",
+        required: "object, offset [x,y,z]",
+        optional: "indices: \"all\" (default), \"selected\", or a list like [0,1,2]",
+        result: "affected (how many vertices moved) and the counts.",
+        request: { action: "move_vertices", id: "movev-1", object: "Blank", offset: [0, 0, 1], indices: [0, 1] },
+        response: myStateReply("move_vertices", "movev-1", "Blank", 4, 0, 0, "Moved 2 vertices", { affected: 2 })
+    },
+    {
+        name: "scale_vertices", group: "Vertices",
+        summary: "Scale vertices around a centre point.",
+        required: "object, scale [x,y,z]",
+        optional: "indices (\"all\", \"selected\" or a list); center [x,y,z] (default: the middle of the chosen vertices)",
+        result: "affected, the center used, and the counts.",
+        request: { action: "scale_vertices", id: "scalev-1", object: "Blank", scale: [2, 2, 2], indices: "all" },
+        response: myStateReply("scale_vertices", "scalev-1", "Blank", 4, 0, 0, "Scaled 4 vertices", { affected: 4, center: [0.5, 0.5, 0.25] })
+    },
+    {
+        name: "rotate_vertices", group: "Vertices",
+        summary: "Rotate vertices around a centre point. Rotation is in radians (1.5708 = 90 degrees).",
+        required: "object, rotation [x,y,z] radians",
+        optional: "indices (\"all\", \"selected\" or a list); center [x,y,z] (default: the middle of the chosen vertices)",
+        result: "affected, the center used, and the counts.",
+        request: { action: "rotate_vertices", id: "rotv-1", object: "Blank", rotation: [0, 0, 0.7854], indices: "all" },
+        response: myStateReply("rotate_vertices", "rotv-1", "Blank", 4, 0, 0, "Rotated 4 vertices", { affected: 4, center: [0.5, 0.5, 0.25] })
+    },
+    {
+        name: "select_vertices", group: "Vertices",
+        summary: "Change which vertices are selected. Other commands can then use \"selected\".",
+        required: "object, indices (\"all\", \"none\" or a list of numbers)",
+        optional: "mode: set (default, replace), add or remove",
+        result: "selected_vertices and the counts.",
+        request: { action: "select_vertices", id: "selv-1", object: "Blank", indices: [0, 2], mode: "set" },
+        response: myStateReply("select_vertices", "selv-1", "Blank", 4, 0, 0, "Selection updated", { selected_vertices: 2 })
+    },
+    {
+        name: "connect_vertices", group: "Edges",
+        summary: "Add edges between vertex pairs. Edges that already exist are skipped.",
+        required: "object, and either pairs or use_selected",
+        optional: "pairs [[a,b],...]; use_selected true (needs exactly 2 selected vertices)",
+        result: "added, skipped_existing and the counts.",
+        request: { action: "connect_vertices", id: "edges-1", object: "Blank", pairs: [[0, 1], [1, 2], [2, 3], [3, 0]] },
+        response: myStateReply("connect_vertices", "edges-1", "Blank", 4, 4, 0, "Added 4 edges", { added: 4, skipped_existing: 0 })
+    },
+    {
+        name: "generate_neighbor_edges", group: "Edges",
+        summary: "Connect each vertex to its nearest neighbours (up to 50000 vertices).",
+        required: "object",
+        optional: "neighbors (3, 1 to 20); max_distance (no limit by default)",
+        result: "added, skipped_existing and the counts.",
+        request: { action: "generate_neighbor_edges", id: "near-1", object: "Cloud", neighbors: 3, max_distance: 0.5 },
+        response: myStateReply("generate_neighbor_edges", "near-1", "Cloud", 500, 700, 0, "Added 700 neighbor edges", { added: 700, skipped_existing: 0 })
+    },
+    {
+        name: "create_face", group: "Faces",
+        summary: "Make one face from vertex numbers: 3 numbers is a triangle, 4 a quad, more an n-gon.",
+        required: "object, and either indices or use_selected",
+        optional: "indices [a,b,c,...]; use_selected true (needs at least 3 selected vertices)",
+        result: "added and the counts. An error if the face already exists.",
+        request: { action: "create_face", id: "face-1", object: "Blank", indices: [0, 1, 2, 3] },
+        response: myStateReply("create_face", "face-1", "Blank", 4, 4, 1, "Created a face with 4 vertices", { added: 1 })
+    },
+    {
+        name: "create_faces", group: "Faces",
+        summary: "Make many faces at once from vertex numbers. Faces that already exist are skipped.",
+        required: "object, faces [[a,b,c,...],...]",
+        optional: "none",
+        result: "added, skipped_existing and the counts.",
+        request: { action: "create_faces", id: "faces-1", object: "Blank", faces: [[0, 1, 2], [0, 2, 3]] },
+        response: myStateReply("create_faces", "faces-1", "Blank", 4, 5, 2, "Added 2 faces", { added: 2, skipped_existing: 0 })
+    },
+    {
+        name: "generate_grid_faces", group: "Faces",
+        summary: "Join vertices laid out row by row into quads or triangles.",
+        required: "object, columns (2 or more), rows (2 or more)",
+        optional: "split: quads (default) or triangles",
+        result: "added, skipped_existing and the counts. Columns times rows must not exceed the vertex count.",
+        request: { action: "generate_grid_faces", id: "gridfaces-1", object: "GridPoints", columns: 5, rows: 4, split: "quads" },
+        response: myStateReply("generate_grid_faces", "gridfaces-1", "GridPoints", 20, 31, 12, "Added 12 grid faces", { added: 12, skipped_existing: 0 })
+    },
+    {
+        name: "triangulate_mesh", group: "Mesh operations (BMesh)",
+        summary: "Split every face into triangles (bmesh.ops.triangulate).",
+        required: "object",
+        optional: "quad_method: BEAUTY (default), FIXED, FIXED_ALTERNATE, SHORTEST_DIAGONAL, LONGEST_DIAGONAL; ngon_method: BEAUTY (default) or EAR_CLIP",
+        result: "faces_before and the new counts.",
+        request: { action: "triangulate_mesh", id: "tri-1", object: "Donut", quad_method: "BEAUTY" },
+        response: myStateReply("triangulate_mesh", "tri-1", "Donut", 512, 1536, 1024, "Triangulated Donut", { faces_before: 512 })
+    },
+    {
+        name: "recalculate_normals", group: "Mesh operations (BMesh)",
+        summary: "Make all face normals point consistently outward (bmesh.ops.recalc_face_normals).",
+        required: "object",
+        optional: "inside true to point them inward instead (false by default)",
+        result: "The object with its counts.",
+        request: { action: "recalculate_normals", id: "norm-1", object: "Donut", inside: false },
+        response: myStateReply("recalculate_normals", "norm-1", "Donut", 512, 1024, 512, "Recalculated normals pointing outside")
+    },
+    {
+        name: "merge_vertices", group: "Mesh operations (BMesh)",
+        summary: "Merge vertices that are closer together than a distance (bmesh.ops.remove_doubles).",
+        required: "object",
+        optional: "distance (0.0001)",
+        result: "removed_vertices and the new counts.",
+        request: { action: "merge_vertices", id: "merge-1", object: "Cloud", distance: 0.01 },
+        response: myStateReply("merge_vertices", "merge-1", "Cloud", 498, 0, 0, "Merged vertices closer than 0.01", { removed_vertices: 2 })
+    },
+    {
+        name: "remove_duplicate_vertices", group: "Mesh operations (BMesh)",
+        summary: "Remove vertices at (almost exactly) the same spot, within 0.000001.",
+        required: "object",
+        optional: "none",
+        result: "removed_vertices and the new counts.",
+        request: { action: "remove_duplicate_vertices", id: "dups-1", object: "Cloud" },
+        response: myStateReply("remove_duplicate_vertices", "dups-1", "Cloud", 500, 0, 0, "Removed duplicate vertices", { removed_vertices: 0 })
+    },
+    {
+        name: "create_face_from_selected", group: "Mesh operations (BMesh)",
+        summary: "Make a face from the selected vertices, or from a list of numbers (bmesh.ops.contextual_create).",
+        required: "object",
+        optional: "indices [a,b,c,...] (uses the selected vertices if left out)",
+        result: "added and the counts.",
+        request: { action: "create_face_from_selected", id: "selface-1", object: "Blank" },
+        response: myStateReply("create_face_from_selected", "selface-1", "Blank", 4, 4, 1, "Created 1 face(s) from 4 vertices", { added: 1 })
+    },
+    {
+        name: "reconstruct_surface", group: "Surface reconstruction",
+        summary: "Build a new surface object from the vertices of a point cloud. The source object is kept. delaunay_2d and grid_heightfield flatten the points along an axis, so they only suit sheet-like point sets. convex_hull wraps the outside of 3D points. voxel_remesh needs a mesh that already has faces. open3d_poisson and open3d_ball_pivoting need the external open3d library installed in Blender's Python; the error message says so if it is missing.",
+        required: "object, method (delaunay_2d | grid_heightfield | convex_hull | voxel_remesh | open3d_poisson | open3d_ball_pivoting)",
+        optional: "name (<object>_surface); axis x | y | z (z) for delaunay_2d and grid_heightfield; grid_columns and grid_rows (20, up to 500) for grid_heightfield; voxel_size (0.1) for voxel_remesh; depth (8, 4 to 11) for open3d_poisson",
+        result: "The new object, its counts, the source and a note about what the method can and cannot do.",
+        request: { action: "reconstruct_surface", id: "recon-1", object: "Wavy", method: "delaunay_2d", axis: "z", name: "WavySurface" },
+        response: myStateReply("reconstruct_surface", "recon-1", "WavySurface", 400, 1121, 722, "Reconstructed WavySurface from Wavy using delaunay_2d", { source: "Wavy", method: "delaunay_2d", note: "2D Delaunay flattens the points along the z axis, so it only suits sheet-like point sets (terrain, waves), not closed 3D shapes." })
+    },
+    {
+        name: "set_object_mode", group: "Object management",
+        summary: "Switch an object between Object Mode and Edit Mode.",
+        required: "object, mode (OBJECT or EDIT)",
+        optional: "none",
+        result: "The object and its mode.",
+        request: { action: "set_object_mode", id: "mode-1", object: "Blank", mode: "EDIT" },
+        response: { ok: true, action: "set_object_mode", id: "mode-1", message: "Blank is now in EDIT mode", object: "Blank", mode: "EDIT" }
+    },
+    {
+        name: "set_visibility", group: "Object management",
+        summary: "Hide or show an object in the viewport and in renders.",
+        required: "object, visible (true or false)",
+        optional: "none",
+        result: "The object and whether it is visible.",
+        request: { action: "set_visibility", id: "vis-1", object: "Donut", visible: false },
+        response: { ok: true, action: "set_visibility", id: "vis-1", message: "Donut hidden", object: "Donut", visible: false }
+    },
+    {
+        name: "apply_transform", group: "Object management",
+        summary: "Bake location, rotation and scale into the mesh so the object's transform becomes neutral (bpy.ops.object.transform_apply).",
+        required: "object",
+        optional: "location (true); rotation (true); scale (true)",
+        result: "The object's state and counts.",
+        request: { action: "apply_transform", id: "apply-1", object: "Donut", location: true, rotation: true, scale: true },
+        response: myStateReply("apply_transform", "apply-1", "Donut", 512, 1024, 512, "Applied transform to Donut")
+    },
+    {
+        name: "export_mesh", group: "Object management",
+        summary: "Export one mesh object as an OBJ file (bpy.ops.wm.obj_export, or the older exporter on older Blender). The file goes into a safe folder, so only a file name is accepted.",
+        required: "object",
+        optional: "filename (the object name; unsafe characters become _ and .obj is added); preset temp (default) or project (the //exports folder next to a saved .blend)",
+        result: "The full file path, the size in bytes and the Blender version.",
+        request: { action: "export_mesh", id: "export-1", object: "Donut", filename: "donut", preset: "temp" },
+        response: { ok: true, action: "export_mesh", id: "export-1", message: "Exported Donut to /tmp/blender_web_export/donut.obj", object: "Donut", filepath: "/tmp/blender_web_export/donut.obj", bytes: 26397, blender_version: "5.0.1" }
+    },
+    {
+        name: "list_commands", group: "Object management",
+        summary: "Ask Blender for the machine-readable list of every geometry command with its required and optional parameter names, plus the name aliases.",
+        required: "none",
+        optional: "none",
+        result: "count, commands [{name, required, optional}] and aliases.",
+        request: { action: "list_commands", id: "cmds-1" },
+        response: { ok: true, action: "list_commands", id: "cmds-1", message: "32 geometry commands", count: 32, commands: [{ name: "clear_mesh", required: ["object"], optional: [] }, "..."], aliases: { delete_object: "delete", rename_object: "rename" } }
+    }
+];
+
+function myBuildReference() {
+    let myBox = document.getElementById("myReferenceList");
+    let myGroup = "";
+    let myHtml = "";
+
+    myCommandDocs.forEach((myDoc, myIndex) => {
+        if (myDoc.group !== myGroup) {
+            myGroup = myDoc.group;
+            myHtml += "<h3 style='margin:14px 0 4px'>" + myGroup + "</h3>";
+        }
+        myHtml += "<details style='margin:4px 0;padding:6px 8px;border:1px solid #ddd;border-radius:6px'>";
+        myHtml += "<summary><b><code>" + myDoc.name + "</code></b></summary>";
+        myHtml += "<p id='myDocSummary" + myIndex + "' style='margin:6px 0'></p>";
+        myHtml += "<p style='margin:4px 0;font-size:14px'><b>Required:</b> <span id='myDocRequired" + myIndex + "'></span></p>";
+        myHtml += "<p style='margin:4px 0;font-size:14px'><b>Optional:</b> <span id='myDocOptional" + myIndex + "'></span></p>";
+        myHtml += "<p style='margin:4px 0;font-size:14px'><b>Result:</b> <span id='myDocResult" + myIndex + "'></span></p>";
+        myHtml += "<p style='margin:6px 0 2px'><b>Example request</b> <input type='button' value='Put in the JSON box (section 15)' onclick='myLoadDoc(" + myIndex + ")'></p>";
+        myHtml += "<pre id='myDocRequest" + myIndex + "' style='margin:0;padding:8px;background:#eee;overflow:auto;font-size:12px'></pre>";
+        myHtml += "<p style='margin:6px 0 2px'><b>Example response</b></p>";
+        myHtml += "<pre id='myDocResponse" + myIndex + "' style='margin:0;padding:8px;background:#eee;overflow:auto;font-size:12px'></pre>";
+        myHtml += "</details>";
+    });
+
+    myBox.innerHTML = myHtml;
+
+    myCommandDocs.forEach((myDoc, myIndex) => {
+        document.getElementById("myDocSummary" + myIndex).textContent = myDoc.summary;
+        document.getElementById("myDocRequired" + myIndex).textContent = myDoc.required;
+        document.getElementById("myDocOptional" + myIndex).textContent = myDoc.optional;
+        document.getElementById("myDocResult" + myIndex).textContent = myDoc.result;
+        document.getElementById("myDocRequest" + myIndex).textContent = JSON.stringify(myDoc.request, null, 2);
+        document.getElementById("myDocResponse" + myIndex).textContent = JSON.stringify(myDoc.response, null, 2);
+    });
+}
+
+function myLoadDoc(myIndex) {
+    document.getElementById("myJson").value = JSON.stringify(myCommandDocs[myIndex].request, null, 2);
+    document.getElementById("myExampleNote").textContent = myCommandDocs[myIndex].summary;
+    document.getElementById("myJson").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function myShowCommandList() {
+    let myText = "Blender geometry commands. Send each as one JSON object with an \"action\" field. Optional \"id\" is echoed back.\n";
+    myText += "Rotation values are radians. Vertex numbers start at 0. Commands that change an existing object need \"object\".\n\n";
+
+    myCommandDocs.forEach((myDoc) => {
+        myText += myDoc.name + "\n";
+        myText += "  " + myDoc.summary + "\n";
+        myText += "  required: " + myDoc.required + "\n";
+        myText += "  optional: " + myDoc.optional + "\n";
+        myText += "  example: " + JSON.stringify(myDoc.request) + "\n\n";
+    });
+
+    document.getElementById("myCommandListText").value = myText;
+}
+
+function myCopyCommandList() {
+    myShowCommandList();
+    let myBox = document.getElementById("myCommandListText");
+    myBox.select();
+
+    try {
+        navigator.clipboard.writeText(myBox.value);
+        document.getElementById("myCopyNote").textContent = "Copied.";
+    } catch (myError) {
+        document.getElementById("myCopyNote").textContent = "Press Ctrl+C to copy the selected text.";
+    }
+}
+
+myCommandDocs.forEach((myDoc) => {
+    myExamples.push({
+        group: "Geometry commands (v011)",
+        label: myDoc.name,
+        note: myDoc.summary,
+        text: JSON.stringify(myDoc.request, null, 2)
+    });
+});
+
+myExamples.push({
+    group: "Recipes (a list of commands run in order)",
+    label: "Recipe: donut from math points + quad faces (create_mesh)",
+    note: "A small 6 x 4 donut: the vertices and quad faces are written out in the command, then Blender builds one mesh and reports the counts (24 vertices, 48 edges, 24 faces).",
+    text: JSON.stringify([
+        { action: "create_mesh", name: "SmallDonut", vertices: myTinyDonut.vertices, faces: myTinyDonut.faces },
+        { action: "get_mesh_stats", object: "SmallDonut" }
+    ])
+});
+
+myExamples.push({
+    group: "Recipes (a list of commands run in order)",
+    label: "Recipe: one quad by hand (empty object, vertices, edges, face)",
+    note: "Builds a square the slow way: an empty mesh, four vertices, four edges, then one quad face. Run it once, because a second run would make Square.001.",
+    text: `[
+  {"action": "create_object", "name": "Square"},
+  {"action": "add_vertices", "object": "Square", "vertices": [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]},
+  {"action": "connect_vertices", "object": "Square", "pairs": [[0, 1], [1, 2], [2, 3], [3, 0]]},
+  {"action": "create_face", "object": "Square", "indices": [0, 1, 2, 3]},
+  {"action": "get_mesh_stats", "object": "Square"}
+]`
+});
+
+myExamples.push({
+    group: "Recipes (a list of commands run in order)",
+    label: "Recipe: wavy point cloud into a surface",
+    note: "Makes points on a wave with a function, then builds a Delaunay triangle surface from them as a new object.",
+    text: `[
+  {"action": "create_point_cloud", "name": "Wavy", "shape": "function", "expression": "sin(x)*cos(y)", "count": 400},
+  {"action": "reconstruct_surface", "object": "Wavy", "method": "delaunay_2d", "axis": "z", "name": "WavySurface"},
+  {"action": "recalculate_normals", "object": "WavySurface"}
+]`
+});
+
+myExamples.push({
+    group: "Recipes (a list of commands run in order)",
+    label: "Recipe: sphere, clean up, move and export",
+    note: "Creates a sphere, merges any doubled vertices, moves and scales it, applies the transform, then exports an OBJ file to the temp folder.",
+    text: `[
+  {"action": "create_sphere", "name": "ExportBall", "radius": 1, "segments": 24, "rings": 12},
+  {"action": "merge_vertices", "object": "ExportBall", "distance": 0.0001},
+  {"action": "move_object", "object": "ExportBall", "location": [0, 4, 0]},
+  {"action": "scale_object", "object": "ExportBall", "scale": [1, 1, 2]},
+  {"action": "apply_transform", "object": "ExportBall"},
+  {"action": "export_mesh", "object": "ExportBall", "filename": "export_ball", "preset": "temp"}
+]`
+});
+
+
+function myBuildExamples() {
+    let mySelect = document.getElementById("myExample");
+    let myGroup = null;
+    let myGroupName = "";
+
+    let myFirst = document.createElement("option");
+    myFirst.value = "";
+    myFirst.textContent = "-- choose an example --";
+    mySelect.appendChild(myFirst);
+
+    myExamples.forEach((myItem, myIndex) => {
+        if (myItem.group !== myGroupName) {
+            myGroupName = myItem.group;
+            myGroup = document.createElement("optgroup");
+            myGroup.label = myGroupName;
+            mySelect.appendChild(myGroup);
+        }
+
+        let myOption = document.createElement("option");
+        myOption.value = myIndex;
+        myOption.textContent = myItem.label;
+        myGroup.appendChild(myOption);
+    });
+}
+
+function myLoadExample() {
+    let myValue = document.getElementById("myExample").value;
+
+    if (myValue === "") {
+        document.getElementById("myExampleNote").textContent = "";
+        return;
+    }
+
+    let myItem = myExamples[Number(myValue)];
+    document.getElementById("myJson").value = myItem.text;
+    document.getElementById("myExampleNote").textContent = myItem.note;
+}
+
+function myCheckBlender() {
+    mySendCommand({ action: "status" });
+}
+
+let myDragging = false;
+let myDragX = 0;
+let myDragY = 0;
+let myBoxHidden = false;
+let myOldHeight = "360px";
+
+function myMoveBox(myLeft, myTop) {
+    let myBox = document.getElementById("myResponseBox");
+    let myMaxLeft = Math.max(0, window.innerWidth - myBox.offsetWidth);
+    let myMaxTop = Math.max(0, window.innerHeight - 44);
+
+    myBox.style.right = "auto";
+    myBox.style.left = Math.max(0, Math.min(myLeft, myMaxLeft)) + "px";
+    myBox.style.top = Math.max(0, Math.min(myTop, myMaxTop)) + "px";
+}
+
+function myDragStart(myEvent) {
+    if (myEvent.target.tagName === "INPUT") {
+        return;
+    }
+
+    let myRect = document.getElementById("myResponseBox").getBoundingClientRect();
+    myDragging = true;
+    myDragX = myEvent.clientX - myRect.left;
+    myDragY = myEvent.clientY - myRect.top;
+    document.getElementById("myResponseTitle").setPointerCapture(myEvent.pointerId);
+}
+
+function myDragMove(myEvent) {
+    if (myDragging) {
+        myMoveBox(myEvent.clientX - myDragX, myEvent.clientY - myDragY);
+    }
+}
+
+function myDragEnd() {
+    if (!myDragging) {
+        return;
+    }
+
+    myDragging = false;
+    let myBox = document.getElementById("myResponseBox");
+
+    try {
+        localStorage.setItem("myBoxPosition", JSON.stringify([myBox.offsetLeft, myBox.offsetTop]));
+    } catch (myError) {
+    }
+}
+
+function myToggleResponse() {
+    let myBox = document.getElementById("myResponseBox");
+    let myOutput = document.getElementById("myOutput");
+
+    if (myBoxHidden) {
+        myOutput.style.display = "block";
+        myBox.style.height = myOldHeight;
+        myBox.style.resize = "both";
+        document.getElementById("myHideButton").value = "Hide";
+    } else {
+        myOldHeight = myBox.style.height;
+        myOutput.style.display = "none";
+        myBox.style.height = "auto";
+        myBox.style.resize = "none";
+        document.getElementById("myHideButton").value = "Show";
+    }
+
+    myBoxHidden = !myBoxHidden;
+}
+
+function myFlashBox() {
+    let myBox = document.getElementById("myResponseBox");
+
+    if (myBoxHidden && document.getElementById("myOutput").textContent !== "") {
+        myToggleResponse();
+    }
+
+    myBox.style.borderColor = "#ff9900";
+    setTimeout(() => {
+        myBox.style.borderColor = "#0066cc";
+    }, 600);
+}
+
+function myRestoreBox() {
+    try {
+        let mySaved = JSON.parse(localStorage.getItem("myBoxPosition"));
+        if (mySaved) {
+            myMoveBox(mySaved[0], mySaved[1]);
+        }
+    } catch (myError) {
+    }
+}
+
+function myKeepBoxVisible() {
+    let myBox = document.getElementById("myResponseBox");
+    myMoveBox(myBox.offsetLeft, myBox.offsetTop);
+}
+
+window.onresize = myKeepBoxVisible;
+
+new MutationObserver(myFlashBox).observe(document.getElementById("myOutput"), { childList: true });
+
+myRestoreBox();
+myBuildExamples();
+myBuildReference();
+myUpdatePointCount();
+myConnect();
+</script>
+
+</body>
+</html>
